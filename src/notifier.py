@@ -49,7 +49,9 @@ class EmailNotifier:
             reverse=True,
         )[:6]
         drops = sorted(
-            [x for x in all_listings if (x.get("price_drop_pct") or 0) > 0],
+            [x for x in all_listings
+             if (x.get("price_drop_pct") or 0) > 0 and not x.get("retirado")
+             and (x.get("is_highlighted") or x.get("zone_id") != "orihuela_costa")],
             key=lambda x: x.get("price_drop_pct", 0),
             reverse=True,
         )[:6]

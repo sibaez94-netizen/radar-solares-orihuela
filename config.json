@@ -4,9 +4,10 @@
     "min_highlight_plot_m2": 180,
     "max_plot_m2": 2000,
     "save_all_sizes": true,
-    "exclude_orihuela_costa": true,
-    "exclude_high_rise_apartments": true,
-    "exclude_non_buildable_rustic": true,
+    "exclude_orihuela_costa": false,
+    "exclude_high_rise_apartments": false,
+    "exclude_non_buildable_rustic": false,
+    "_nota_guardar_todo": "Desde diciembre de 2026 se guarda TODO (pisos, chalets, Orihuela Costa, rústicos y parcelas grandes) y se filtra en el panel. 'Destacados' y el correo siguen centrados en solares y casas de 180–2.000 m² fuera de la Costa.",
     "max_price_eur": null,
     "chollo_threshold_score": 72,
     "zonas_sin_filtro": [
@@ -15,6 +16,37 @@
     "_nota_zonas_sin_filtro": "En estas zonas se guarda y se enseña TODO: terrenos, casas, pisos, adosados, rústicos y cualquier superficie o precio. No se aplica el tope de 2.000 m², ni el descarte de pisos en altura o chalets terminados, ni el mínimo de 180 m² para destacar. Usa el id de la zona tal como aparece en el bloque \"zones\"."
   },
   "zones": {
+    "orihuela_costa": {
+      "name": "Orihuela Costa",
+      "tier": 3,
+      "lat": 37.9335,
+      "lon": -0.7395,
+      "ref_eur_m2_solar": 320,
+      "ref_eur_m2_casa_reforma": 1900,
+      "keywords": [
+        "orihuela costa",
+        "la zenia",
+        "zenia",
+        "cabo roig",
+        "lomas de cabo roig",
+        "villamartin",
+        "las filipinas",
+        "dehesa de campoamor",
+        "campoamor",
+        "lomas de campoamor",
+        "playa flamenca",
+        "punta prima",
+        "las ramblas",
+        "los dolses",
+        "la regia",
+        "aguamarina",
+        "entre naranjos",
+        "montezenia",
+        "blue lagoon",
+        "las piscinas",
+        "playa de la glea"
+      ]
+    },
     "orihuela": {
       "name": "Orihuela (Casco y Centro)",
       "tier": 1,
@@ -251,6 +283,24 @@
       "url": "https://www.vegahouse.es/venta/"
     }
   ],
+  "fotos": {
+    "enabled": true,
+    "_nota": "Archivo de fotos en la rama 'fotos' del repositorio. Galería completa para todo lo que no es Orihuela Costa, y para la Costa solo los ids de 'favoritos' y lo que cumpla 'galeria_costa'. Del resto de la Costa se guarda la portada y la huella de todas sus fotos (para reconocer republicaciones).",
+    "base_url": "https://raw.githubusercontent.com/sibaez94-netizen/radar-solares-orihuela/fotos/",
+    "max_anuncios_por_noche": 700,
+    "max_minutos_por_noche": 75,
+    "max_fotos_por_anuncio": 24,
+    "galeria_ancho_px": 900,
+    "portada_ancho_px": 480,
+    "favoritos": [],
+    "galeria_costa": {
+      "tipos": ["solar_urbano", "solar_urbanizable", "casa_planta_baja"],
+      "precio_max_eur": 90000
+    },
+    "fotos_iguales_distancia_max": 6,
+    "fotos_iguales_min_compartidas": 2,
+    "fotos_iguales_fraccion_min": 0.5
+  },
   "email_notification": {
     "enabled": true,
     "subject_prefix": "[Radar Solares Orihuela]",

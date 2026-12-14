@@ -611,6 +611,16 @@
       }
       .tab-btn { flex: 0 0 auto; white-space: nowrap; }
     }
+    /* Fotos archivadas */
+    .card-cover { position: relative; margin: -4px -4px 4px; border-radius: 10px; overflow: hidden; cursor: zoom-in; background: var(--bg-subtle); aspect-ratio: 16 / 9; }
+    .card-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .card-cover .cover-count { position: absolute; right: 8px; bottom: 8px; background: rgba(15, 23, 42, .78); color: #fff; font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+    .card-cover.retirado::after { content: "RETIRADO"; position: absolute; left: 8px; top: 8px; background: #b91c1c; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .06em; padding: 3px 8px; border-radius: 6px; }
+    .foto-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+    .foto-grid img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; cursor: zoom-in; background: var(--bg-subtle); }
+    .iguales-box { background: #ede9fe; color: #4c1d95; border-radius: 10px; padding: 8px 10px; font-size: 12.5px; }
+    .iguales-box a { color: inherit; font-weight: 700; }
+    [data-theme="dark"] .iguales-box { background: #2e1065; color: #ddd6fe; }
   </style>
 </head>
 <body>
@@ -684,7 +694,10 @@
         🗺️ Mapa y €/m² por Pedanía
       </button>
       <button class="tab-btn" data-tab="all">
-        🗂️ Todos (incl. &lt; 180 m²) <span class="tab-count" id="tc-all">0</span>
+        🗂️ Todo (pisos, Costa, rústico…) <span class="tab-count" id="tc-all">0</span>
+      </button>
+      <button class="tab-btn" data-tab="retirados">
+        👻 Retirados (con fotos) <span class="tab-count" id="tc-retirados">0</span>
       </button>
       <button class="tab-btn" data-tab="favs">
         ⭐ Favoritos y Notas <span class="tab-count" id="tc-favs">0</span>
@@ -707,6 +720,7 @@
       <button class="z-pill" data-zone="benferri">Benferri</button>
       <button class="z-pill" data-zone="granja_rocamora">Granja de Rocamora</button>
       <button class="z-pill" data-zone="pedanias_orihuela">Otras Pedanías</button>
+      <button class="z-pill" data-zone="orihuela_costa">🏖️ Orihuela Costa</button>
     </div>
 
     <!-- Filters Bar -->
@@ -718,10 +732,14 @@
       <div class="f-grp">
         <label for="f-type">Tipo de Inmueble</label>
         <select class="inp" id="f-type">
-          <option value="ALL">Todos (Solares + Casas Planta Baja)</option>
+          <option value="ALL">Todos los tipos</option>
           <option value="solar_urbano">Solo Solar Urbano</option>
           <option value="solar_urbanizable">Solo Solar Urbanizable</option>
           <option value="casa_planta_baja">Solo Casa Planta Baja / A Reformar</option>
+          <option value="piso_o_vivienda">Pisos / Apartamentos / Bungalows</option>
+          <option value="chalet_vivienda">Chalets / Viviendas terminadas</option>
+          <option value="rustico_dudoso">Rústico / Parcelas grandes</option>
+          <option value="otro_inmueble">Locales / Garajes / Naves</option>
         </select>
       </div>
       <div class="f-grp">
@@ -755,6 +773,7 @@
           <option value="price_asc">💶 Menor Precio Total</option>
           <option value="m2_desc">📐 Mayor Superficie (m²)</option>
           <option value="drop_desc">📉 Mayor Bajada de Precio (%)</option>
+          <option value="recent">🆕 Más recientes (nuevos o retirados)</option>
         </select>
       </div>
     </section>
@@ -861,7 +880,29 @@
 
     <!-- Cards Container -->
     <main class="listings-grid" id="listings-grid"></main>
+    <div id="more-wrap" style="display:none;text-align:center;margin:18px 0 8px;">
+      <div id="more-info" style="font-size:12.5px;color:var(--muted);margin-bottom:8px;"></div>
+      <button class="btn" id="btn-more">Mostrar más</button>
+    </div>
   </div>
+
+  <!-- Modal: Fotos archivadas -->
+  <dialog id="dlg-fotos" style="max-width:min(1100px,96vw);width:96vw;">
+    <div class="dlg-head">
+      <h2 id="df-title">Fotos archivadas</h2>
+      <button class="btn" onclick="document.getElementById('dlg-fotos').close()">✕</button>
+    </div>
+    <div id="df-meta" style="font-size:13px;color:var(--muted);margin-bottom:10px;"></div>
+    <div id="df-big" style="display:none;margin-bottom:10px;text-align:center;">
+      <img id="df-big-img" alt="" style="max-width:100%;max-height:70vh;border-radius:10px;" />
+    </div>
+    <div id="df-grid" class="foto-grid"></div>
+    <div id="df-iguales" style="margin-top:12px;"></div>
+    <details id="df-desc-box" style="margin-top:12px;">
+      <summary style="cursor:pointer;font-weight:700;font-size:13px;">📄 Descripción guardada del anuncio</summary>
+      <p id="df-desc" style="font-size:13px;line-height:1.5;white-space:pre-wrap;margin-top:8px;"></p>
+    </details>
+  </dialog>
 
   <!-- Modal: Explicación de Fuentes de Datos -->
   <dialog id="dlg-sources">
@@ -1003,7 +1044,6 @@
     <div id="c-result" style="background:var(--bg-subtle);border:1px solid var(--line-soft);border-radius:12px;padding:16px;margin-top:10px;font-size:14px;"></div>
   </dialog>
 
-  <script src="data/listings.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script>
   (() => {
@@ -1031,17 +1071,38 @@
       alertas: [],
       sourceHealth: [],
       alertaFiltro: 'TODAS',
+      limit: 60,
     };
+
+    const PAGINA = 60;
+    // Ruta de una foto en la rama `fotos` (misma regla que ruta_foto() en src/photos.py)
+    function fotoUrl(id, idx) {
+      const base = STATE.stats.fotos_base_url || '';
+      const s = String(id).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60);
+      return `${base}${s.slice(0, 2)}/${s}/${String(idx).padStart(2, '0')}.webp`;
+    }
+    const byId = id => STATE.listings.find(x => x.id === id);
 
     let mapInstance = null;
     let mapMarkers = [];
 
     async function loadData() {
-      let payload = window.__SOLARES_DATA__ || null;
+      let payload = null;
       try {
         const res = await fetch('data/listings.json', {cache: 'no-store'});
         if (res.ok) payload = await res.json();
-      } catch (e) { /* Usa window.__SOLARES_DATA__ si se abre como archivo local */ }
+      } catch (e) { /* abierto como archivo local: se usa listings.js */ }
+      if (!payload) {
+        // Abriendo docs/index.html con doble clic el navegador no deja usar fetch:
+        // se carga el mismo contenido como script (solo en ese caso, para no bajarlo dos veces)
+        await new Promise(resolve => {
+          const s = document.createElement('script');
+          s.src = 'data/listings.js';
+          s.onload = s.onerror = resolve;
+          document.head.appendChild(s);
+        });
+        payload = window.__SOLARES_DATA__ || null;
+      }
 
       if (!payload) payload = {stats: {}, listings: []};
       STATE.stats = payload.stats || {};
@@ -1059,7 +1120,7 @@
       // Los retirados se guardan para conservar su histórico, pero no cuentan como oferta viva
       const all = todos.filter(x => !x.retirado);
       const retirados = todos.length - all.length;
-      const hl = all.filter(x => x.is_highlighted || (x.effective_plot_m2 >= 180));
+      const hl = all.filter(x => x.is_highlighted);
       const chollos = hl.filter(x => (x.chollo_score || 0) >= 72);
       const drops = all.filter(x => (x.price_drop_pct || 0) > 0);
       const favCount = all.filter(x => STATE.favs[x.id]).length;
@@ -1076,19 +1137,19 @@
       $('tc-principal').textContent = hl.length;
       $('tc-excel').textContent = todos.length;
       $('tc-drops').textContent = drops.length;
-      $('tc-all').textContent = todos.length;
+      $('tc-all').textContent = all.length;
+      $('tc-retirados').textContent = retirados;
       $('tc-favs').textContent = favCount;
       $('tc-subastas').textContent = STATE.auctions.filter(a => a.is_target_type).length;
       const sh = STATE.sourceHealth || [];
       const okSrc = sh.filter(s => s.status === 'ok').length;
       $('tc-fuentes').textContent = sh.length ? `${okSrc}/${sh.length}` : '0';
 
-      const liveCount = all.filter(x => !String(x.id).startsWith('ori-') && !String(x.id).startsWith('ben-') && !String(x.id).startsWith('gra-')).length;
-      const libres = all.filter(x => x.sin_filtro).length;
-      $('source-status-txt').textContent = `${liveCount} inmuebles reales activos`
-        + (libres
-            ? `: ${liveCount - libres} filtrados entre 180 y 2.000 m² sin rústicos ni Orihuela Costa, y ${libres} en Montepinar, donde se recoge todo (terrenos, casas, pisos y cualquier superficie o precio).`
-            : ` (filtrados entre 180 y 2.000 m², sin rústicos ni Orihuela Costa).`);
+      const costa = all.filter(x => x.zone_id === 'orihuela_costa').length;
+      const conFotos = todos.filter(x => x.fotos && x.fotos.n > 0).length;
+      $('source-status-txt').textContent = `${all.length} anuncios publicados ahora (${costa} en Orihuela Costa), `
+        + `${retirados} retirados guardados y ${conFotos} con fotos archivadas. `
+        + `"Destacados" sigue mostrando solo solares y casas de 180–2.000 m² fuera de la Costa (y todo Montepinar); el resto está en "Todo".`;
     }
 
     function getFilteredListings() {
@@ -1097,13 +1158,12 @@
         // En las zonas sin filtro (Montepinar) se ve todo: cualquier tipo, superficie y precio
         const libre = !!item.sin_filtro;
 
-        if (plotM2 > 2000 && !libre) return false; // Evitar solares rústicos o > 2000 m²
+        // Los retirados tienen su pestaña (con sus fotos) y salen también en la tabla histórica
+        if (STATE.tab === 'retirados') { if (!item.retirado) return false; }
+        else if (item.retirado && STATE.tab !== 'excel') return false;
 
-        // Los retirados solo se ven en "Todos" y en la tabla histórica, para que no
-        // ensucien las vistas de búsqueda pero no se pierda su histórico de precios.
-        if (item.retirado && STATE.tab !== 'all' && STATE.tab !== 'excel') return false;
-
-        if (STATE.tab === 'principal' && plotM2 < 180 && !libre) return false;
+        // Destacados: lo de siempre (solares y casas de 180–2.000 m² fuera de la Costa + Montepinar)
+        if (STATE.tab === 'principal' && !item.is_highlighted) return false;
         if (STATE.tab === 'drops' && !(item.price_drop_pct > 0)) return false;
         if (STATE.tab === 'favs' && !STATE.favs[item.id] && !STATE.notes[item.id]) return false;
 
@@ -1129,6 +1189,11 @@
         if (STATE.sort === 'price_asc') return (a.price_eur || 9999999) - (b.price_eur || 9999999);
         if (STATE.sort === 'm2_desc') return (b.effective_plot_m2 || 0) - (a.effective_plot_m2 || 0);
         if (STATE.sort === 'drop_desc') return (b.price_drop_pct || 0) - (a.price_drop_pct || 0);
+        if (STATE.sort === 'recent') {
+          const fa = (a.retirado ? a.delisted_at : a.first_seen_at) || '';
+          const fb = (b.retirado ? b.delisted_at : b.first_seen_at) || '';
+          return fb.localeCompare(fa);
+        }
         return 0;
       });
     }
@@ -1158,7 +1223,14 @@
       return val != null ? val : hist[0].price;
     }
 
-    function renderExcelTable(items) {
+    function renderExcelTable(todos) {
+      // Con miles de anuncios la tabla (una columna por cada fecha con cambio de precio)
+      // se haría enorme: se pintan por tandas, y el CSV sigue exportándolo todo.
+      const items = todos.slice(0, STATE.limit * 5);
+      if (todos.length > items.length) {
+        $('more-wrap').style.display = 'block';
+        $('more-info').textContent = `Mostrando ${items.length} de ${fmtNum(todos.length)} filas. El botón CSV exporta todas.`;
+      }
       const dates = collectUniqueDates(items);
       const thead = $('excel-thead');
       const tbody = $('excel-tbody');
@@ -1336,7 +1408,9 @@
       }).join('');
     }
 
-    function renderAll() {
+    function renderAll(keepLimit) {
+      if (!keepLimit) STATE.limit = PAGINA;
+      $('more-wrap').style.display = 'none';
       const showAuctions = STATE.tab === 'subastas';
       const showAlertas = STATE.tab === 'alertas';
       const showFuentes = STATE.tab === 'fuentes';
@@ -1376,7 +1450,13 @@
         return;
       }
 
-      grid.innerHTML = items.map(it => {
+      const visibles = items.slice(0, STATE.limit);
+      if (items.length > visibles.length) {
+        $('more-wrap').style.display = 'block';
+        $('more-info').textContent = `Mostrando ${visibles.length} de ${fmtNum(items.length)}. Usa los filtros para afinar o carga más.`;
+      }
+
+      grid.innerHTML = visibles.map(it => {
         const score = it.chollo_score || 50;
         const scClass = score >= 75 ? 'sc-hi' : score >= 62 ? 'sc-md' : 'sc-lo';
         const typeBadge = it.asset_type === 'casa_planta_baja' ? 'b-casa' : it.asset_type === 'solar_urbanizable' ? 'b-urb' : 'b-solar';
@@ -1432,11 +1512,28 @@
           }).join('');
           dupHtml = `<details class="dup-details"><summary>👯 También publicado en ${others.length} sitio(s) más · ${cheapestTag}</summary><ul class="dup-list">${lis}</ul></details>`;
         }
+        const fotos = it.fotos || null;
+        const coverHtml = fotos && fotos.n > 0
+          ? `<div class="card-cover ${it.retirado ? 'retirado' : ''}" onclick="window.__openFotos('${it.id}')" title="Ver fotos archivadas">
+               <img loading="lazy" src="${fotoUrl(it.id, 0)}" alt="" onerror="this.parentElement.style.display='none'">
+               <span class="cover-count">📸 ${fotos.n}${fotos.h > fotos.n ? ' de ' + fotos.h : ''} foto${fotos.n === 1 ? '' : 's'}</span>
+             </div>`
+          : '';
+        const iguales = (it.mismas_fotos || []).map(m => {
+          const o = byId(m.id);
+          if (!o) return '';
+          const dif = (it.price_eur && o.price_eur) ? it.price_eur - o.price_eur : null;
+          const difTxt = dif ? (dif < 0 ? ` · aquí ${fmtEur(-dif)} más barato` : ` · aquí ${fmtEur(dif)} más caro`) : '';
+          return `<li><a href="javascript:void(0)" onclick="window.__openFotos('${o.id}')">${escH(o.portal || '')}: ${fmtEur(o.price_eur)}</a>`
+            + ` (${o.retirado ? 'retirado' + (o.delisted_at ? ' el ' + o.delisted_at.slice(0, 10).split('-').reverse().join('/') : '') : 'publicado'}, ${m.n} fotos iguales)${difTxt}</li>`;
+        }).join('');
+        const igualesHtml = iguales ? `<div class="iguales-box">📸 <b>Mismas fotos que otro anuncio</b> — es el mismo inmueble:<ul class="dup-list">${iguales}</ul></div>` : '';
         const catUrl = it.catastro_url || (it.lat && it.lon ? `https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx?buscar=S&lat=${it.lat}&lon=${it.lon}` : '');
         const satUrl = it.maps_url || (it.lat && it.lon ? `https://www.google.com/maps/@${it.lat},${it.lon},18z/data=!3m1!1e3` : '');
 
         return `
           <article class="prop-card ${score >= 75 ? 'chollo-high' : ''} ${plotM2 < 180 ? 'secondary-size' : ''}">
+            ${coverHtml}
             <div class="card-top">
               <div class="badges">
                 <span class="badge b-zone">📍 ${it.zone_name}</span>
@@ -1473,6 +1570,7 @@
               </div>
             </div>
 
+            ${igualesHtml}
             ${costHtml}
             ${catHtml}
             ${dupHtml}
@@ -1490,6 +1588,7 @@
                 <button class="sm-btn" onclick="window.__openHistory('${it.id}')">
                   📈 Histórico / Nota
                 </button>
+                ${fotos && fotos.n > 0 ? `<button class="sm-btn" onclick="window.__openFotos('${it.id}')">📸 Fotos</button>` : ''}
                 ${catUrl ? `<a class="sm-btn" href="${escH(catUrl)}" target="_blank" rel="noopener" title="Abrir en Sede del Catastro">🏛️ Catastro</a>` : ''}
                 ${satUrl ? `<a class="sm-btn" href="${escH(satUrl)}" target="_blank" rel="noopener" title="Ver en Google Maps Satélite">🛰️ Satélite</a>` : ''}
                 <a class="sm-btn" href="${it.url || '#'}" target="_blank" rel="noopener">
@@ -1572,7 +1671,8 @@
       mapMarkers.forEach(m => m.remove());
       mapMarkers = [];
 
-      items.forEach(it => {
+      // Con miles de anuncios el mapa se vuelve lento: se pintan los 1.500 primeros del filtro
+      items.slice(0, 1500).forEach(it => {
         if (!it.lat || !it.lon) return;
         const color = (it.chollo_score || 0) >= 75 ? '#059669' : it.asset_type === 'casa_planta_baja' ? '#7e22ce' : '#0284c7';
         const marker = L.circleMarker([it.lat, it.lon], {
@@ -1646,6 +1746,43 @@
       renderAll();
     };
 
+    window.__openFotos = id => {
+      const it = byId(id);
+      if (!it) return;
+      const f = it.fotos || {n: 0, h: 0};
+      const fecha = s => (s || '').slice(0, 10).split('-').reverse().join('/');
+      $('df-title').textContent = it.title || 'Fotos archivadas';
+      $('df-meta').innerHTML = [
+        `${escH(it.zone_name || '')} · ${escH(it.asset_label || '')} · <b>${fmtEur(it.price_eur)}</b>`,
+        it.retirado ? `<b style="color:#b91c1c">Retirado el ${fecha(it.delisted_at)}</b>` : 'Publicado',
+        `${escH(it.portal || '')} · <a href="${escH(it.url || '#')}" target="_blank" rel="noopener">anuncio original ↗</a>`,
+        f.n ? `${f.n} foto${f.n === 1 ? '' : 's'} guardada${f.n === 1 ? '' : 's'}` + (f.h > f.n ? ` (de ${f.h}: de la Costa se guarda la portada y la huella del resto)` : '') : 'Sin fotos guardadas',
+      ].join(' · ');
+      $('df-big').style.display = 'none';
+      const imgs = [];
+      for (let i = 0; i < (f.n || 0); i++) imgs.push(`<img loading="lazy" src="${fotoUrl(it.id, i)}" alt="Foto ${i + 1}" data-i="${i}" onerror="this.style.display='none'">`);
+      $('df-grid').innerHTML = imgs.join('');
+      $('df-grid').onclick = e => {
+        const im = e.target.closest('img');
+        if (!im) return;
+        $('df-big-img').src = im.src;
+        $('df-big').style.display = 'block';
+        $('df-big').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+      };
+      $('df-big').onclick = () => { $('df-big').style.display = 'none'; };
+      const iguales = (it.mismas_fotos || []).map(m => {
+        const o = byId(m.id);
+        return o ? `<li><a href="javascript:void(0)" onclick="window.__openFotos('${o.id}')">${escH(o.title || o.portal)}</a> — ${escH(o.portal || '')}, ${fmtEur(o.price_eur)}, ${o.retirado ? 'retirado el ' + fecha(o.delisted_at) : 'publicado'} (${m.n} fotos iguales)</li>` : '';
+      }).join('');
+      $('df-iguales').innerHTML = iguales ? `<div class="iguales-box">📸 <b>El mismo inmueble en otros anuncios</b><ul class="dup-list">${iguales}</ul></div>` : '';
+      const desc = it.full_description || it.description || '';
+      $('df-desc').textContent = desc;
+      $('df-desc-box').style.display = desc ? 'block' : 'none';
+      $('df-desc-box').open = !!it.retirado;
+      if (!$('dlg-fotos').open) $('dlg-fotos').showModal();
+      $('dlg-fotos').scrollTop = 0;
+    };
+
     window.__openHistory = id => {
       const it = STATE.listings.find(x => x.id === id);
       if (!it) return;
@@ -1674,7 +1811,7 @@
         </div>`).join('');
 
       const seg = [];
-      if (it.dias_en_venta != null) seg.push(`A la venta desde el <b>${fecha(it.primera_vez_en_venta)}</b> (${it.dias_en_venta} días).`);
+      if (it.dias_en_venta != null) seg.push(`A la venta desde el <b>${fecha(it.primera_vez_en_venta || it.first_seen_at)}</b> (${it.dias_en_venta} días).`);
       if (it.dias_publicado != null && it.dias_en_venta != null && it.dias_publicado < it.dias_en_venta - 2) {
         seg.push(`Ha estado publicado <b>${it.dias_publicado}</b> de esos días.`);
       }
@@ -1740,7 +1877,8 @@
       // El 180 de la pestaña "Destacados" lo pone el panel, no el usuario: por eso
       // se anota, para no aplicarlo a las zonas sin filtro (Montepinar).
       STATE.minM2Auto = false;
-      if (STATE.tab === 'all' || STATE.tab === 'excel') $('f-min-m2').value = 0;
+      if (STATE.tab === 'all' || STATE.tab === 'excel' || STATE.tab === 'retirados') $('f-min-m2').value = 0;
+      if (STATE.tab === 'retirados' && $('f-sort').value === 'score') { $('f-sort').value = 'recent'; STATE.sort = 'recent'; }
       else if (STATE.tab === 'principal' && +$('f-min-m2').value < 180) {
         $('f-min-m2').value = 180;
         STATE.minM2Auto = true;
@@ -1757,6 +1895,7 @@
     };
 
     $('btn-export-csv').onclick = exportExcelCSV;
+    $('btn-more').onclick = () => { STATE.limit += PAGINA * 2; renderAll(true); };
 
     $('zone-pills').onclick = e => {
       const pill = e.target.closest('.z-pill');

@@ -9,7 +9,16 @@ Agente independiente 100% gratuito que monitoriza diariamente **solares urbanos*
 - **Granja de Rocamora**
 - **Pedanías cercanas** (La Aparecida, Hurchillo, Arneva, Desamparados, Molins, La Campaneta, San Bartolomé…)
 
-> **Filtro automático inteligente:** Guarda todos los inmuebles detectados en la base de datos histórica (`data/solares.db`), pero **destaca en la vista principal y en el correo diario solo aquellos con parcela ≥ 180 m²**, descartando automáticamente *Orihuela Costa* (playa), pisos en altura y fincas rústicas agrícolas no edificables. Además convierte automáticamente **tahúllas** (`1 tahúlla = 1.118 m²`) cuando aparecen en las descripciones locales.
+> **Se guarda todo, se filtra en el panel (desde dic-2026):** el agente recoge **todo lo que está a la venta en Orihuela** (Costa incluida: pisos, bungalows, chalets, terrenos, rústico) además de Benferri, Granja de Rocamora y las inmobiliarias locales. La pestaña **🎯 Destacados** y el **correo diario** siguen centrados en solares y casas de 180–2.000 m² fuera de la Costa (y todo Montepinar); lo demás está en **🗂️ Todo**, con filtros por zona y tipo. Convierte **tahúllas** (`1 tahúlla = 1.118 m²`) cuando aparecen en las descripciones.
+
+## 📸 Archivo de fotos y "mismas fotos"
+
+- Cada noche archiva las fotos de los anuncios nuevos en la rama **`fotos`** del repositorio (WebP comprimido, una carpeta por anuncio). Así, aunque quiten el anuncio, en la pestaña **👻 Retirados** se ven sus fotos y la descripción completa que tenía.
+- **Galería completa** para todo lo que no es Orihuela Costa. En la Costa se guarda la **portada** y la **huella visual** de todas sus fotos (ocupa unos bytes); para tener la galería completa de un anuncio de la Costa, añade su id a `fotos.favoritos` en `config.json` o ajusta `fotos.galeria_costa`.
+- **Mismas fotos = mismo inmueble:** si un anuncio nuevo comparte 2 o más fotos casi idénticas con otro (aunque cambie la referencia, el precio, el portal o la agencia), se unen como el mismo inmueble, conserva la fecha en que salió a la venta por primera vez y aparece la alerta **📸 Mismas fotos que otro anuncio**, con la diferencia de precio.
+- Cupo por noche: `fotos.max_anuncios_por_noche` y `fotos.max_minutos_por_noche`. La primera vez tarda varias noches en ponerse al día con todo Orihuela; primero va lo de fuera de la Costa y lo más nuevo.
+- En la Costa hay miles de pisos casi iguales, así que ahí el agente solo junta anuncios por teléfono o por fotos, nunca solo por m² y título.
+- Alertas y correo: de Orihuela Costa solo llegan los favoritos y las republicaciones descubiertas por fotos, para no inundar el correo.
 
 ---
 

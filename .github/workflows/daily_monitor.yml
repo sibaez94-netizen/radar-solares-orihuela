@@ -11,9 +11,15 @@ permissions:
   pages: write
   id-token: write
 
+# Nunca dos ejecuciones a la vez: las dos escribirían la base de datos y la rama de fotos
+concurrency:
+  group: radar-diario
+  cancel-in-progress: false
+
 jobs:
   monitor-and-notify:
     runs-on: ubuntu-latest
+    timeout-minutes: 170
     steps:
       - name: Descargar repositorio con el histórico
         uses: actions/checkout@v4
@@ -29,7 +35,25 @@ jobs:
           pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Ejecutar Agente (IMAP + Portales + Inmobiliarias Locales + Email Diario)
+      - name: Preparar el archivo de fotos (rama "fotos", sin descargar las fotos antiguas)
+        env:
+          REPO_URL: https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
+        run: |
+          git config --global user.name "Agente Solares Bot"
+          git config --global user.email "bot@agentesolares.local"
+          if git ls-remote --exit-code --heads "$REPO_URL" fotos >/dev/null 2>&1; then
+            git clone -q --depth 1 --filter=blob:none --sparse --branch fotos "$REPO_URL" fotos_repo
+          else
+            mkdir fotos_repo
+            cd fotos_repo
+            git init -q -b fotos
+            git remote add origin "$REPO_URL"
+            printf '# Archivo de fotos del Radar de Solares\n\nUna carpeta por anuncio. Las genera el agente cada noche.\n' > README.md
+            git add README.md
+            git commit -q -m "Inicio del archivo de fotos"
+          fi
+
+      - name: Ejecutar Agente (IMAP + Portales + Inmobiliarias Locales + Fotos + Email Diario)
         env:
           IMAP_HOST: ${{ secrets.IMAP_HOST || 'imap.gmail.com' }}
           IMAP_USER: ${{ secrets.IMAP_USER }}
@@ -41,8 +65,23 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL || secrets.IMAP_USER }}
           DASHBOARD_URL: https://sibaez94-netizen.github.io/radar-solares-orihuela/
+          FOTOS_DIR: ${{ github.workspace }}/fotos_repo
         run: |
           python main.py
+
+      - name: Subir las fotos nuevas a la rama "fotos"
+        if: always()
+        run: |
+          cd fotos_repo
+          # Solo se añaden archivos nuevos: las fotos antiguas no están descargadas y no se tocan
+          git ls-files --others --exclude-standard -z | git add --sparse --pathspec-from-file=- --pathspec-file-nul
+          if git diff --staged --quiet; then
+            echo "Sin fotos nuevas hoy."
+          else
+            echo "Fotos nuevas: $(git diff --staged --name-only | wc -l)"
+            git commit -q -m "fotos: $(date +'%Y-%m-%d')"
+            git push -q origin HEAD:fotos
+          fi
 
       - name: Guardar cambios históricos en el repositorio (SQLite + JSON Panel Web)
         run: |

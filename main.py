@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from src.analyzer import PropertyAnalyzer, load_config
 from src.notifier import EmailNotifier
+from src.photos import ArchivadorFotos, buscar_mismas_fotos
 from src.scrapers.boe_subastas import BoeSubastasScraper
 from src.scrapers.detail_enricher import enrich_top_candidates
 from src.scrapers.imap_alerts import ImapAlertsReader
@@ -102,18 +103,17 @@ def clean_non_direct_urls(storage: StorageManager, analyzer: Optional[PropertyAn
                     "UPDATE listings SET sin_filtro = ? WHERE id = ?", (1 if sin_filtro else 0, lid)
                 )
 
-            # En las zonas sin filtro (Montepinar) solo se borra lo que no es un
-            # anuncio de verdad: ni el tipo, ni la superficie, ni el precio descartan.
-            basura = str(lid).startswith(("ori-", "ben-", "gra-")) or not PortalsScraper.is_valid_detail_url(url)
-            if basura or (
-                not sin_filtro
-                and (
-                    atype in ("rustico_dudoso", "descartado_piso")
-                    or eff_m2 <= 0
-                    or eff_m2 > 2000
-                    or not r["price_eur"]
+            # Se guarda todo (pisos, Costa, rústicos, parcelas grandes) y se filtra en el
+            # panel. Solo se borra lo que no es un anuncio de verdad: muestras iniciales y
+            # enlaces a buscadores o perfiles de agencia. Un anuncio sin precio ni m² se
+            # conserva (p. ej. los de Idealista que llegan por el buscador sin esos datos).
+            if atype == "descartado_piso":
+                conn.execute(
+                    "UPDATE listings SET asset_type = 'piso_o_vivienda', asset_label = ? WHERE id = ?",
+                    ("Piso / Apartamento / Bungalow", lid),
                 )
-            ):
+            basura = str(lid).startswith(("ori-", "ben-", "gra-")) or not PortalsScraper.is_valid_detail_url(url)
+            if basura:
                 conn.execute("DELETE FROM price_history WHERE listing_id = ?", (lid,))
                 conn.execute("DELETE FROM listing_spells WHERE listing_id = ?", (lid,))
                 conn.execute("DELETE FROM alerts WHERE listing_id = ?", (lid,))
@@ -127,6 +127,30 @@ def clean_non_direct_urls(storage: StorageManager, analyzer: Optional[PropertyAn
     return removed
 
 
+_COSTA_CACHE: Dict[str, Any] = {}
+
+
+def es_relevante(storage: StorageManager, config: Dict[str, Any], x: Dict[str, Any]) -> bool:
+    """
+    ¿Merece alerta / correo? Todo lo de fuera de Orihuela Costa, sí. De la Costa, solo los
+    favoritos (config fotos.favoritos) y los anuncios que reaparecen con las mismas fotos
+    de uno ya retirado.
+    """
+    if "ids" not in _COSTA_CACHE:
+        with storage._connect() as conn:
+            _COSTA_CACHE["ids"] = {
+                r["id"] for r in conn.execute(
+                    "SELECT id FROM listings WHERE zone_id = 'orihuela_costa' AND COALESCE(sin_filtro, 0) = 0"
+                ).fetchall()
+            }
+    lid = x.get("listing_id") or x.get("id")
+    if lid not in _COSTA_CACHE["ids"] and x.get("zone_id") != "orihuela_costa":
+        return True
+    if str(lid) in {str(f) for f in (config.get("fotos", {}) or {}).get("favoritos", [])}:
+        return True
+    return x.get("kind") == "mismas_fotos" and (x.get("datos") or {}).get("otro_estado") == "retirado"
+
+
 def run_agent(skip_network: bool = False) -> Dict[str, Any]:
     base_dir = os.path.dirname(os.path.abspath(__file__))
     load_dotenv_file(base_dir)
@@ -137,7 +161,7 @@ def run_agent(skip_network: bool = False) -> Dict[str, Any]:
     # 1. Limpiar enlaces genéricos de buscadores, rústicos o parcelas > 2.000 m²
     purged = clean_non_direct_urls(storage, analyzer)
     if purged:
-        print(f"[Limpieza] Eliminados {purged} anuncios (buscadores, rústicos o >2.000 m²).")
+        print(f"[Limpieza] Eliminados {purged} enlaces que no eran anuncios (buscadores o perfiles de agencia).")
 
     raw_collected: List[Dict[str, Any]] = []
     sources_summary: Dict[str, int] = {}
@@ -237,9 +261,34 @@ def run_agent(skip_network: bool = False) -> Dict[str, Any]:
     )
     diff["retirados"] = bajas["retirados"]
 
+    # 5b-bis. Archivo de fotos (rama `fotos`) y anuncios con las mismas fotos
+    alertas_fotos: List[Dict[str, Any]] = []
+    fotos_cfg = config.get("fotos", {}) or {}
+    if not skip_network and fotos_cfg.get("enabled", True) and os.environ.get("SIN_FOTOS") != "1":
+        fotos_dir = os.environ.get("FOTOS_DIR") or os.path.join(base_dir, "fotos_repo")
+        try:
+            archivador = ArchivadorFotos(storage.db_path, fotos_dir, config)
+            res_fotos = archivador.ejecutar(
+                max_anuncios=os.environ.get("FOTOS_MAX_ANUNCIOS"),
+                max_minutos=os.environ.get("FOTOS_MAX_MINUTOS"),
+            )
+            sources_summary["fotos_anuncios"] = res_fotos["anuncios"]
+            sources_summary["fotos_guardadas"] = res_fotos["fotos_guardadas"]
+            iguales = buscar_mismas_fotos(storage.db_path, res_fotos["ids"], config)
+            alertas_fotos = iguales["alertas"]
+            print(f"[Fotos] {len(iguales['parejas'])} parejas de anuncios con las mismas fotos "
+                  f"({iguales['fusionados']} unidas como el mismo inmueble).")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[WARN] Archivo de fotos no disponible hoy: {exc}")
+
     # 5c. Alertas de seguimiento: cambios de hoy + lectura del conjunto
-    alertas = list(diff.get("alertas") or []) + list(bajas.get("alertas") or [])
+    alertas = list(diff.get("alertas") or []) + list(bajas.get("alertas") or []) + alertas_fotos
     alertas += storage.generar_alertas_de_estado()
+    # Se guarda todo, pero las alertas y el correo se centran en lo que se sigue de verdad:
+    # de Orihuela Costa solo llegan los favoritos y las republicaciones descubiertas por fotos.
+    alertas = [a for a in alertas if es_relevante(storage, config, a)]
+    for clave in ("retirados", "republicados"):
+        diff[clave] = [x for x in diff.get(clave) or [] if es_relevante(storage, config, x)]
     diff["alertas_nuevas"] = ordena_alertas(storage.guardar_alertas(alertas))
 
     storage.log_run(
@@ -251,6 +300,7 @@ def run_agent(skip_network: bool = False) -> Dict[str, Any]:
     )
 
     # 6. Exportar JSON y JS para el Panel Web
+    storage.fotos_base_url = (config.get("fotos", {}) or {}).get("base_url", "")
     payload = storage.export_web_data()
     stats = payload["stats"]
     listings = payload["listings"]

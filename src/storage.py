@@ -244,15 +244,39 @@ class StorageManager:
         hereda la fecha en la que ese inmueble salió a la venta por primera vez,
         aunque esta sea su tercera republicación.
         """
-        candidatas = conn.execute(
-            "SELECT * FROM properties WHERE zone_id IS ? AND asset_type IS ?",
-            (item.get("zone_id"), item.get("asset_type")),
-        ).fetchall()
+        # En Orihuela Costa y en pisos/chalets hay miles de viviendas casi iguales (mismos m²,
+        # habitaciones y "Apartamento en Playa Flamenca" de título): comparar por datos juntaría
+        # pisos distintos. Ahí solo se une por teléfono, o después por fotos (src/photos.py).
+        estricto = (item.get("zone_id") == "orihuela_costa"
+                    or item.get("asset_type") in ("piso_o_vivienda", "chalet_vivienda", "otro_inmueble"))
+        if estricto and not tk.normaliza_telefono(item.get("phone")):
+            candidatas_vacias = True
+        else:
+            candidatas_vacias = False
 
-        abiertos = {
-            r["prop_id"]
-            for r in conn.execute("SELECT DISTINCT prop_id FROM listing_spells WHERE ended_at IS NULL").fetchall()
-        }
+        # tk.parecido descarta cualquier inmueble cuya superficie difiera más de un 5 %,
+        # así que se filtra ya en SQL: con miles de anuncios por zona evita compararlos todos.
+        m2 = item.get("effective_plot_m2") or 0
+        if candidatas_vacias:
+            candidatas = []
+        elif m2 > 0:
+            candidatas = conn.execute(
+                "SELECT * FROM properties WHERE zone_id IS ? AND asset_type IS ? "
+                "AND (effective_plot_m2 IS NULL OR effective_plot_m2 <= 0 OR effective_plot_m2 BETWEEN ? AND ?)",
+                (item.get("zone_id"), item.get("asset_type"), m2 * 0.94, m2 * 1.06),
+            ).fetchall()
+        else:
+            candidatas = conn.execute(
+                "SELECT * FROM properties WHERE zone_id IS ? AND asset_type IS ?",
+                (item.get("zone_id"), item.get("asset_type")),
+            ).fetchall()
+
+        abiertos = getattr(self, "_abiertos_cache", None)
+        if abiertos is None:
+            abiertos = {
+                r["prop_id"]
+                for r in conn.execute("SELECT DISTINCT prop_id FROM listing_spells WHERE ended_at IS NULL").fetchall()
+            }
 
         mejor, mejor_puntos, mejor_motivos = None, 0, []
         for c in candidatas:
@@ -342,28 +366,45 @@ class StorageManager:
         republicados: List[Dict[str, Any]] = []
 
         with self._connect() as conn:
+            # Inmuebles con algún anuncio publicado ahora mismo: se calcula una vez por
+            # ejecución (antes se recalculaba para cada anuncio y con miles era muy lento).
+            self._abiertos_cache = {
+                r["prop_id"]
+                for r in conn.execute("SELECT DISTINCT prop_id FROM listing_spells WHERE ended_at IS NULL").fetchall()
+            }
             for item in analyzed_items:
-                # Ignorar pisos en altura, rústicos, parcelas > 2000 m2 o costa.
-                # En las zonas sin filtro (Montepinar) no se descarta nada.
-                eff_m2 = item.get("effective_plot_m2") or 0
+                # Se guarda todo: pisos, Orihuela Costa, rústicos y parcelas grandes.
+                # Lo que interesa se separa después con los filtros del panel y "destacados".
                 sin_filtro = bool(item.get("sin_filtro"))
-                if not sin_filtro and (
-                    item.get("asset_type") in ("descartado_piso", "rustico_dudoso")
-                    or item.get("is_orihuela_costa")
-                    or eff_m2 > 2000
-                ):
-                    continue
 
                 lid = item["id"]
                 cur_price = item.get("price_eur")
                 row = conn.execute("SELECT * FROM listings WHERE id = ?", (lid,)).fetchone()
 
-                # En un anuncio que ya estaba en la base de datos, el inmueble se da de alta
-                # con su fecha original: así actualizar el agente no reinicia el tiempo en venta.
-                prop_id, prop_nueva, motivos = self._resolver_inmueble(
-                    conn, item, now_str, desde=(row["first_seen_at"] if row else None)
-                )
+                # Un anuncio ya conocido conserva su inmueble: solo los nuevos se comparan
+                # con el resto. En un anuncio que ya estaba en la base de datos sin inmueble,
+                # este se da de alta con su fecha original para no reiniciar el tiempo en venta.
+                if row is not None and row["prop_id"]:
+                    prop_id, prop_nueva, motivos = row["prop_id"], False, []
+                    conn.execute(
+                        """
+                        UPDATE properties SET
+                            last_seen_at = ?,
+                            price_eur = COALESCE(?, price_eur),
+                            phone = COALESCE(NULLIF(?, ''), phone),
+                            rooms = COALESCE(?, rooms),
+                            surface_built_m2 = COALESCE(?, surface_built_m2)
+                        WHERE prop_id = ?
+                        """,
+                        (now_str, cur_price, item.get("phone") or "", item.get("rooms"),
+                         item.get("surface_built_m2"), prop_id),
+                    )
+                else:
+                    prop_id, prop_nueva, motivos = self._resolver_inmueble(
+                        conn, item, now_str, desde=(row["first_seen_at"] if row else None)
+                    )
                 item["prop_id"] = prop_id
+                self._abiertos_cache.add(prop_id)
 
                 if row is None:
                     # Nuevo anuncio detectado
@@ -640,6 +681,7 @@ class StorageManager:
                         (cur_price, prop_id),
                     )
 
+        self._abiertos_cache = None
         return {
             "new_items": new_items,
             "price_drops": price_drops,
@@ -693,7 +735,7 @@ class StorageManager:
         portales_ok: List[str],
         now_iso: Optional[str] = None,
         verify_fn: Optional[Callable[[str], Optional[bool]]] = None,
-        max_verifications: int = 30,
+        max_verifications: int = 250,
     ) -> Dict[str, Any]:
         """
         Marca como retirado lo que ha dejado de aparecer.
@@ -1254,9 +1296,31 @@ class StorageManager:
         stats["sources_down_count"] = sum(1 for s in source_health if s.get("status") == "down")
         stats["particular_count"] = sum(1 for x in listings if not x.get("retirado") and x.get("seller_type") == "particular")
 
+        # Fotos archivadas y anuncios con las mismas fotos (tablas del archivador de fotos)
+        fotos: Dict[str, Tuple[int, int, str, str]] = {}
+        iguales: Dict[str, List[Dict[str, Any]]] = {}
+        with self._connect() as conn:
+            try:
+                for r in conn.execute(
+                    "SELECT id, photos_saved, photos_found, photos_status, full_description FROM listings"
+                ).fetchall():
+                    fotos[r["id"]] = (r["photos_saved"] or 0, r["photos_found"] or 0,
+                                      r["photos_status"] or "", r["full_description"] or "")
+                for r in conn.execute("SELECT a, b, shared FROM photo_matches").fetchall():
+                    iguales.setdefault(r["a"], []).append({"id": r["b"], "n": r["shared"]})
+                    iguales.setdefault(r["b"], []).append({"id": r["a"], "n": r["shared"]})
+            except sqlite3.OperationalError:
+                pass  # el archivador de fotos aún no se ha ejecutado nunca
+
+        stats["fotos_base_url"] = os.environ.get("FOTOS_BASE_URL") or getattr(self, "fotos_base_url", "")
+        stats["fotos_anuncios"] = sum(1 for v in fotos.values() if v[0] > 0)
+        stats["fotos_total"] = sum(v[0] for v in fotos.values())
+        stats["costa_count"] = sum(1 for x in listings if not x.get("retirado") and x.get("zone_id") == "orihuela_costa")
+
+        compactos = [self._compacta(d, fotos.get(d["id"]), iguales.get(d["id"])) for d in listings]
         payload = {
             "stats": stats,
-            "listings": listings,
+            "listings": compactos,
             "auctions": auctions,
             "alertas": alertas,
             "source_health": source_health,
@@ -1265,12 +1329,82 @@ class StorageManager:
         json_path = os.path.join(self.docs_data_dir, "listings.json")
         js_path = os.path.join(self.docs_data_dir, "listings.js")
 
+        # Sin sangría: con miles de anuncios el archivo pesa casi la mitad
         with open(json_path, "w", encoding="utf-8") as f:
-            json.dump(payload, f, ensure_ascii=False, indent=2)
+            json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
 
+        # listings.js solo sirve para abrir docs/index.html con doble clic en el PC. En GitHub
+        # (el panel se abre por la web) sería otra copia de decenas de MB en cada commit diario.
         with open(js_path, "w", encoding="utf-8") as f:
-            f.write("window.__SOLARES_DATA__ = ")
-            json.dump(payload, f, ensure_ascii=False)
-            f.write(";\n")
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                f.write("window.__SOLARES_DATA__ = null; // En GitHub Pages el panel lee data/listings.json\n")
+            else:
+                f.write("window.__SOLARES_DATA__ = ")
+                json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+                f.write(";\n")
 
+        payload["listings"] = listings  # el correo diario usa la versión completa
         return payload
+
+    # Campos que el panel no usa y que con miles de anuncios solo engordan el JSON
+    _CAMPOS_FUERA_DEL_PANEL = (
+        "min_price_eur", "max_price_eur", "times_seen", "missing_runs", "last_price_change_at",
+        "tier", "location_raw", "phone", "photos_status", "photos_found", "photos_saved",
+        "photos_at", "photos_tries", "full_description", "is_target_type",
+    )
+
+    def _compacta(self, d: Dict[str, Any], foto: Optional[Tuple[int, int, str, str]],
+                  iguales: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
+        out = {k: v for k, v in d.items() if k not in self._CAMPOS_FUERA_DEL_PANEL and v not in (None, "", [], {})}
+        for k in ("lat", "lon"):
+            if isinstance(out.get(k), float):
+                out[k] = round(out[k], 5)
+        costa = d.get("zone_id") == "orihuela_costa"
+        foco = bool(d.get("is_highlighted") or d.get("sin_filtro"))
+        desc = d.get("description") or ""
+        if not foco and not d.get("retirado") and len(desc) > 260:
+            out["description"] = desc[:260] + "…"
+
+        # Lo que el panel ya sabe calcular o suponer no se repite en cada anuncio
+        if not d.get("cadastral_ref"):
+            out.pop("catastro_url", None)  # el panel lo construye con lat/lon
+            out.pop("maps_url", None)
+        if out.get("primera_vez_en_venta") == d.get("first_seen_at"):
+            out.pop("primera_vez_en_venta", None)
+        tramos = d.get("tramos") or []
+        if len(tramos) <= 1 and not d.get("retirado"):
+            out.pop("tramos", None)  # un solo tramo abierto = "publicado desde que se vio"
+        elif tramos:
+            out["tramos"] = [{k: t.get(k) for k in ("started_at", "ended_at") if t.get(k)} for t in tramos]
+        ph = d.get("price_history") or []
+        if len(ph) <= 1:
+            out.pop("price_history", None)  # sin cambios: el panel usa el precio actual
+        else:
+            out["price_history"] = [{"date": h.get("date"), "price": h.get("price")} for h in ph]
+        if d.get("other_listings"):
+            out["other_listings"] = [
+                {k: o.get(k) for k in ("id", "portal", "price_eur", "url", "diff_eur") if o.get(k) is not None}
+                for o in d["other_listings"]
+            ]
+        else:
+            out.pop("is_cheapest_duplicate", None)
+        if not foco:
+            # Fuera de "destacados" (Costa, pisos...) no se calculan costes de compra ni score detallado
+            out.pop("cost_estimate", None)
+            out.pop("chollo_reasons", None)
+        out.pop("last_seen_at", None)
+        if (out.get("republicaciones") or 0) == 0:
+            out.pop("republicaciones", None)
+        if (out.get("anuncios_del_inmueble") or 1) == 1:
+            out.pop("anuncios_del_inmueble", None)
+        if foto:
+            guardadas, vistas, estado, completa = foto
+            if guardadas or vistas:
+                # n: fotos guardadas (00.webp, 01.webp...), h: fotos con huella, g: galería completa
+                out["fotos"] = {"n": guardadas, "h": vistas, "g": 1 if estado == "gallery" else 0}
+            # La descripción completa se publica para lo retirado y lo que no es Costa
+            if completa and (d.get("retirado") or not costa) and len(completa) > len(desc) + 20:
+                out["full_description"] = completa
+        if iguales:
+            out["mismas_fotos"] = iguales[:8]
+        return out

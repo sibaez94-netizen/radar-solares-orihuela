@@ -201,6 +201,7 @@ TIPOS_ALERTA: Dict[str, Tuple[str, str, str]] = {
     "reaparece": ("↩️", "media", "Vuelve a estar publicado"),
     "desaparece": ("👻", "media", "Ha desaparecido del portal"),
     "duplicado_mas_barato": ("👯", "alta", "El mismo inmueble, más barato en otro anuncio"),
+    "mismas_fotos": ("📸", "alta", "Mismas fotos que otro anuncio"),
     "yoyo": ("🎢", "media", "El precio sube y baja"),
     "estancado": ("🕰️", "media", "Mucho tiempo en venta y sin bajar"),
     "primera_bajada": ("🪧", "media", "Primera bajada después de mucho tiempo"),

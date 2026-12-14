@@ -27,6 +27,11 @@ def normalize_text(text: str) -> str:
     return "".join(c for c in nfkd if not unicodedata.combining(c))
 
 
+def _sin_guiones(text: str) -> str:
+    """Las URLs separan palabras con guiones o guiones bajos (playa_flamenca, orihuela-costa)."""
+    return re.sub(r"[_\-/]+", " ", text)
+
+
 def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
     if not config_path:
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -46,8 +51,9 @@ class PropertyAnalyzer:
 
     def is_orihuela_costa(self, full_text: str) -> bool:
         norm = normalize_text(full_text)
+        norm_sg = _sin_guiones(norm)
         for kw in self.excluded_costa:
-            if kw and kw in norm:
+            if kw and (kw in norm or _sin_guiones(kw) in norm_sg):
                 return True
         return False
 
@@ -57,10 +63,12 @@ class PropertyAnalyzer:
         Prioriza coincidencias específicas (Montepinar, Raiguero de Bonanza, Raiguero de Levante,
         Benferri, Granja de Rocamora) antes del cajón general de Orihuela.
         """
-        combined = normalize_text(f"{title} {location_raw} {url} {description}")
+        combined = _sin_guiones(normalize_text(f"{title} {location_raw} {url} {description}"))
 
-        # Orden de evaluación: primero pedanías específicas y municipios objetivo, luego Orihuela casco
+        # Orden de evaluación: primero Orihuela Costa (sus urbanizaciones no se confunden
+        # con las pedanías del interior), luego pedanías específicas y por último el casco
         eval_order = [
+            "orihuela_costa",
             "montepinar",
             "raiguero_bonanza",
             "raiguero_levante",
@@ -70,13 +78,18 @@ class PropertyAnalyzer:
             "orihuela",
         ]
 
+        # Para la Costa no se mira la descripción: muchas casas del interior dicen
+        # "a 20 minutos de La Zenia" y no por eso están en la Costa.
+        sin_desc = _sin_guiones(normalize_text(f"{title} {location_raw} {url}"))
+
         for zid in eval_order:
             zdata = self.zones.get(zid)
             if not zdata:
                 continue
+            texto = sin_desc if zid == "orihuela_costa" else combined
             for kw in zdata.get("keywords", []):
                 nkw = normalize_text(kw)
-                if nkw and re.search(r"\b" + re.escape(nkw) + r"\b", combined):
+                if nkw and re.search(r"\b" + re.escape(nkw) + r"\b", texto):
                     lat, lon = self._jitter_coords(
                         zdata["lat"], zdata["lon"], f"{title}:{location_raw}:{url}"
                     )
@@ -152,7 +165,10 @@ class PropertyAnalyzer:
         if not is_house_or_plot:
             for pat in high_rise_terms:
                 if re.search(pat, norm_title):
-                    return "descartado_piso", "Piso / No objetivo", False
+                    # Ya no se descartan: se guardan con su tipo para poder filtrarlos en el panel
+                    if re.search(r"\b(?:oficina|local|garaje|trastero|nave|edificio)\b", norm_title):
+                        return "otro_inmueble", "Local / Garaje / Nave / Edificio", False
+                    return "piso_o_vivienda", "Piso / Apartamento / Bungalow", False
 
         # 2. Detectar Casa de Pueblo / Planta Baja / Para reformar o derribar
         house_keywords = [
@@ -602,11 +618,8 @@ class PropertyAnalyzer:
         sin_filtro = zone_id in set(self.filters.get("zonas_sin_filtro", []))
 
         if sin_filtro:
-            # Un piso o un chalet terminado en estas zonas sigue interesando, así que
-            # se le pone etiqueta propia en vez de descartarlo.
-            if asset_type == "descartado_piso":
-                asset_type, asset_label = "piso_o_vivienda", "Piso / Vivienda terminada"
-            elif asset_type == "rustico_dudoso":
+            # En estas zonas todo interesa: cualquier tipo entra en destacados.
+            if asset_type == "rustico_dudoso":
                 asset_label = "Suelo rústico / Huerta"
             is_target_type = True
 
@@ -625,8 +638,8 @@ class PropertyAnalyzer:
         # Si es un chalet/casa de más de 155.000€ que no menciona reforma, derribo, casa de pueblo ni planta baja, descartar
         if not sin_filtro and asset_type == "casa_planta_baja" and price_eur and price_eur > 155000:
             if not any(w in norm_full for w in ["reformar", "derribar", "planta baja", "casa de pueblo", "antigua", "solar"]):
-                asset_type = "descartado_piso"
-                asset_label = "Chalet terminado / No objetivo"
+                asset_type = "chalet_vivienda"
+                asset_label = "Chalet / Vivienda terminada"
                 is_target_type = False
 
         min_hl = self.filters.get("min_highlight_plot_m2", 180)

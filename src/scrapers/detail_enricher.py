@@ -173,7 +173,9 @@ def enrich_top_candidates(
     for idx, it in enumerate(analyzed_list):
         if it.get("is_orihuela_costa"):
             continue
-        if not it.get("sin_filtro") and it.get("asset_type") in ("descartado_piso", "rustico_dudoso"):
+        if not it.get("sin_filtro") and it.get("asset_type") in (
+            "piso_o_vivienda", "chalet_vivienda", "otro_inmueble", "rustico_dudoso"
+        ):
             continue
         is_new = it.get("id") not in known
         is_montepinar = it.get("zone_id") == "montepinar"

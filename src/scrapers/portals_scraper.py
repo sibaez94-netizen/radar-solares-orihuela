@@ -232,31 +232,27 @@ class PortalsScraper:
     MAX_PAGES = 4
 
     PORTAL_URLS = [
-        # Pisos.com - Terrenos y Solares (Núcleo Urbano y Pedanías, sin Orihuela Costa)
-        ("Pisos.com", "https://www.pisos.com/venta/terrenos-orihuela_nucleo_urbano/", "solar_urbano"),
-        ("Pisos.com", "https://www.pisos.com/venta/terrenos-orihuela_pedanias/", "solar_urbano"),
-        ("Pisos.com", "https://www.pisos.com/venta/terrenos-benferri/", "solar_urbano"),
-        ("Pisos.com", "https://www.pisos.com/venta/terrenos-granja_de_rocamora/", "solar_urbano"),
-        # Pisos.com - Casas de pueblo / planta baja / a reformar
-        ("Pisos.com", "https://www.pisos.com/venta/casas-orihuela_nucleo_urbano/", "casa_planta_baja"),
-        ("Pisos.com", "https://www.pisos.com/venta/casas-orihuela_pedanias/", "casa_planta_baja"),
-        ("Pisos.com", "https://www.pisos.com/venta/casas-benferri/", "casa_planta_baja"),
-        ("Pisos.com", "https://www.pisos.com/venta/casas-granja_de_rocamora/", "casa_planta_baja"),
-        # Habitaclia - URLs reales por zona (sin mezclar Orihuela Costa)
-        ("Habitaclia", "https://www.habitaclia.com/comprar/terrenos_y_solares/alicante-provincia/orihuela/orihuela-ciudad/s", "solar_urbano"),
-        ("Habitaclia", "https://www.habitaclia.com/comprar/terrenos_y_solares/alicante-provincia/orihuela/montepinar-la-aparecida-raiguero/s", "solar_urbano"),
-        ("Habitaclia", "https://www.habitaclia.com/comprar/terrenos_y_solares/alicante-provincia/benferri/s", "solar_urbano"),
-        ("Habitaclia", "https://www.habitaclia.com/comprar/terrenos_y_solares/alicante-provincia/granja-de-rocamora/s", "solar_urbano"),
-        ("Habitaclia", "https://www.habitaclia.com/comprar/casas/alicante-provincia/orihuela/orihuela-ciudad/s", "casa_planta_baja"),
-        ("Habitaclia", "https://www.habitaclia.com/comprar/casas/alicante-provincia/orihuela/montepinar-la-aparecida-raiguero/s", "casa_planta_baja"),
-        ("Habitaclia", "https://www.habitaclia.com/comprar/viviendas/alicante-provincia/orihuela/montepinar-la-aparecida-raiguero/s", "casa_planta_baja"),
-        ("Habitaclia", "https://www.habitaclia.com/comprar/casas/alicante-provincia/benferri/s", "casa_planta_baja"),
-        ("Habitaclia", "https://www.habitaclia.com/comprar/casas/alicante-provincia/granja-de-rocamora/s", "casa_planta_baja"),
+        # Benferri y Granja de Rocamora (son otros municipios: no entran en los listados de Orihuela).
+        # Los listados por barrios de Orihuela se quitaron en dic-2026: los cubre "todo Orihuela" (abajo).
+        ("Pisos.com", "https://www.pisos.com/venta/terrenos-benferri/", "solar_urbano", 15),
+        ("Pisos.com", "https://www.pisos.com/venta/terrenos-granja_de_rocamora/", "solar_urbano", 15),
+        ("Pisos.com", "https://www.pisos.com/venta/casas-benferri/", "casa_planta_baja", 15),
+        ("Pisos.com", "https://www.pisos.com/venta/casas-granja_de_rocamora/", "casa_planta_baja", 15),
+        ("Habitaclia", "https://www.habitaclia.com/comprar/terrenos_y_solares/alicante-provincia/benferri/s", "solar_urbano", 15),
+        ("Habitaclia", "https://www.habitaclia.com/comprar/terrenos_y_solares/alicante-provincia/granja-de-rocamora/s", "solar_urbano", 15),
+        ("Habitaclia", "https://www.habitaclia.com/comprar/casas/alicante-provincia/benferri/s", "casa_planta_baja", 15),
+        ("Habitaclia", "https://www.habitaclia.com/comprar/casas/alicante-provincia/granja-de-rocamora/s", "casa_planta_baja", 15),
         # Yaencontre
         ("Yaencontre", "https://www.yaencontre.com/venta/terrenos/orihuela", "solar_urbano"),
         ("Yaencontre", "https://www.yaencontre.com/venta/terrenos/benferri", "solar_urbano"),
         ("Yaencontre", "https://www.yaencontre.com/venta/terrenos/granja-de-rocamora", "solar_urbano"),
         ("Yaencontre", "https://www.yaencontre.com/venta/casas/orihuela/e-reformar", "casa_planta_baja"),
+        # Todo Orihuela (Costa incluida): pisos, casas, chalets y terrenos. El cuarto valor es
+        # el máximo de páginas: estos listados tienen miles de anuncios (~30 por página).
+        ("Pisos.com", "https://www.pisos.com/venta/pisos-orihuela/", "vivienda", 220),
+        ("Pisos.com", "https://www.pisos.com/venta/terrenos-orihuela/", "solar_urbano", 40),
+        ("Habitaclia", "https://www.habitaclia.com/comprar/viviendas/alicante-provincia/orihuela/s", "vivienda", 330),
+        ("Habitaclia", "https://www.habitaclia.com/comprar/terrenos_y_solares/alicante-provincia/orihuela/s", "solar_urbano", 25),
         # Indomio (terrenos en Orihuela, Benferri y Granja de Rocamora)
         ("Indomio", "https://www.indomio.es/venta-terrenos/orihuela/", "solar_urbano"),
         ("Indomio", "https://www.indomio.es/venta-terrenos/benferri/", "solar_urbano"),
@@ -370,31 +366,47 @@ class PortalsScraper:
         seen_urls = set()
         self.source_health = {}
 
-        for portal_name, start_url, raw_type in self.PORTAL_URLS:
+        for entry in self.PORTAL_URLS:
+            portal_name, start_url, raw_type = entry[:3]
+            max_pages = entry[3] if len(entry) > 3 else self.MAX_PAGES
             url = start_url
             url_ok = False
             url_items = 0
+            url_seen: set = set()
 
-            for page_num in range(1, self.MAX_PAGES + 1):
+            for page_num in range(1, max_pages + 1):
                 page_html = http_get(url, retries=2)
                 if not page_html:
+                    # Si falla una página a mitad de un listado largo, la lectura no está
+                    # completa: ese portal no se usa hoy para dar anuncios por retirados.
+                    if page_num > 1:
+                        url_ok = False
                     break
                 if page_num == 1:
                     url_ok = True
                 parsed = self.parse_portal_html(page_html, portal_name=portal_name, base_url=url, raw_type=raw_type)
-                added_page = 0
+                nuevos_en_listado = 0
                 for item in parsed:
                     u = item.get("url", "")
+                    if u and u not in url_seen:
+                        url_seen.add(u)
+                        nuevos_en_listado += 1
                     if u and u not in seen_urls:
                         seen_urls.add(u)
                         results.append(item)
-                        added_page += 1
                 url_items += len(parsed)
 
-                if added_page == 0 or page_num >= self.MAX_PAGES:
+                # Se para cuando la página no trae nada nuevo de este listado (fin o página repetida).
+                # Que ya se hubieran visto en otro listado (p. ej. el de casas del casco) no cuenta.
+                if nuevos_en_listado == 0:
                     break
                 next_url = self._next_page_url(page_html, url, page_num, portal_name)
                 if not next_url or next_url == url:
+                    break
+                if page_num >= max_pages:
+                    # Quedan páginas sin leer: lectura incompleta, no sirve para dar bajas
+                    url_ok = False
+                    print(f"      [Aviso] {portal_name}: se alcanzó el máximo de {max_pages} páginas en {start_url}")
                     break
                 url = next_url
                 time.sleep(0.35)

@@ -279,13 +279,14 @@ class EmailNotifier:
         auctions: List[Dict[str, Any]],
         alertas: List[Dict[str, Any]],
     ) -> str:
-        """Comentario ejecutivo opcional con Gemini (solo si GEMINI_API_KEY está configurada)."""
+        """Comentario ejecutivo con IA (Gemini API en la nube o Antigravity CLI `agy` en local)."""
         api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
-        if not api_key:
-            return ""
         try:
             import html as _h
-            from src.ai_client import call_gemini
+            from src.ai_client import call_gemini, has_antigravity_cli
+
+            if not api_key and not has_antigravity_cli():
+                return ""
 
             top_chollos = sorted(
                 [x for x in all_listings if x.get("is_highlighted")],

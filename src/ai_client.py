@@ -10,6 +10,8 @@ Portado con las mejoras de Agente Finanzas:
 
 import json
 import os
+import shutil
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -30,6 +32,60 @@ def _dedupe_models(models: Sequence[Optional[str]]) -> List[str]:
     return out
 
 
+def has_antigravity_cli() -> bool:
+    return bool(shutil.which("agy")) and os.environ.get("DISABLE_AGY_FALLBACK") != "1"
+
+
+def call_antigravity_cli(
+    prompt: str,
+    *,
+    system_instruction: Optional[str] = None,
+    model: str = "gemini-4-hydrogen-high",
+    json_out: bool = False,
+    timeout: int = 120,
+) -> Optional[str]:
+    """Ejecuta razonamiento real usando Antigravity CLI (`agy`) en local sin necesitar GEMINI_API_KEY."""
+    if not has_antigravity_cli():
+        return None
+    exe = shutil.which("agy")
+    if not exe:
+        return None
+    full_prompt = f"{system_instruction.strip()}\n\n{prompt}" if system_instruction else prompt
+    if json_out:
+        full_prompt += "\n\nResponde únicamente con JSON válido sin bloques markdown."
+    cmd = [
+        exe,
+        "--output-format", "json",
+        "--mode", "plan",
+        "--model", model,
+        "--effort", "high" if "high" in model else "medium",
+        "--print-timeout", f"{max(30, int(timeout))}s",
+        "-p", full_prompt,
+    ]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ANTIGRAVITY_")}
+    env["PYTHONIOENCODING"] = "utf-8"
+    try:
+        proc = subprocess.run(
+            cmd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout + 20,
+            creationflags=0x08000000 if os.name == "nt" else 0,
+        )
+        raw = (proc.stdout or "").strip()
+        if not raw:
+            return None
+        data = json.loads(raw)
+        txt = str(data.get("response") or (data.get("result") or {}).get("response") or "").strip()
+        return txt or None
+    except Exception:
+        return None
+
+
 def call_gemini(
     prompt: str,
     *,
@@ -45,7 +101,12 @@ def call_gemini(
 ) -> Optional[str]:
     key = (api_key or os.environ.get("GEMINI_API_KEY") or "").strip()
     if not key:
-        return None
+        return call_antigravity_cli(
+            prompt,
+            system_instruction=system_instruction,
+            json_out=json_out,
+            timeout=max(timeout, 90),
+        )
 
     models = _dedupe_models(
         [preferred_model] + list(fallback_models or DEFAULT_GEMINI_MODELS)
@@ -101,4 +162,9 @@ def call_gemini(
                     time.sleep(2 + 3 * intento)
             except Exception:
                 break
-    return None
+    return call_antigravity_cli(
+        prompt,
+        system_instruction=system_instruction,
+        json_out=json_out,
+        timeout=max(timeout, 90),
+    )

@@ -537,6 +537,7 @@ class PropertyAnalyzer:
             seller_type = "desconocido"
 
         signal_rules = [
+            (["subasta", "cesion de remate", "remate judicial", "procedimiento judicial", "adjudicacion judicial"], "⚖️ Subasta / Cesión remate"),
             (["urge", "urgente", "urje", "venta rapida"], "⚡ Urge venta"),
             (["herencia", "herederos", "sucesion"], "🏛️ Herencia"),
             (["negociable", "escuchan ofertas", "haz tu oferta", "precio negociable"], "🤝 Negociable"),
@@ -602,6 +603,64 @@ class PropertyAnalyzer:
             "total_compra_eur": total_compra_eur,
             "total_solar_limpio_eur": total_solar_limpio_eur,
             "eur_m2_llave": eff_m2_llave,
+        }
+
+    @staticmethod
+    def estimate_rental_yield(
+        price_eur: Optional[float],
+        asset_type: str,
+        zone_id: str,
+        effective_plot_m2: float,
+        rooms: Optional[int],
+        title: str,
+        description: str,
+        cost_estimate: Dict[str, Any],
+        zdata: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """
+        Estima alquiler mensual y rentabilidad bruta/neta anual para pisos y viviendas en Orihuela.
+        Incluye compra escriturada (ITP 10% + notaría), reforma estimada si necesita obra y 18% de gastos fijos
+        (IBI, comunidad, seguro y mantenimiento/vacancia).
+        """
+        if asset_type != "piso_o_vivienda" or not price_eur or price_eur < 12000 or not effective_plot_m2 or effective_plot_m2 < 25:
+            return {}
+
+        ref_m2_mes = float(zdata.get("ref_alquiler_m2_mes") or (7.5 if zone_id == "orihuela" else 6.8))
+        # Curva realista: los primeros 110 m² aportan renta plena y el exceso aporta un 35% adicional
+        m2 = float(effective_plot_m2)
+        base_rent = min(m2, 110.0) * ref_m2_mes + max(0.0, m2 - 110.0) * ref_m2_mes * 0.35
+        if rooms and rooms >= 3:
+            base_rent += 35.0
+        elif rooms and rooms == 1:
+            base_rent -= 30.0
+
+        norm = normalize_text(f"{title} {description}")
+        needs_rehab = any(w in norm for w in ("para reformar", "a reformar", "reformar", "de origen", "necesita reforma"))
+        reforma_est_eur = int(round(min(m2, 130.0) * 350.0, -2)) if needs_rehab else 0
+        if needs_rehab and not reforma_est_eur:
+            reforma_est_eur = 18000
+
+        min_cap = 420.0 if zone_id != "orihuela_costa" else 550.0
+        max_cap = 1150.0 if zone_id != "orihuela_costa" else 1850.0
+        alquiler_mes = int(round(max(min_cap, min(max_cap, base_rent)) / 10.0) * 10)
+        alquiler_anual = alquiler_mes * 12
+        gastos_anuales = int(round(alquiler_anual * 0.18))
+        ingreso_neto_anual = alquiler_anual - gastos_anuales
+
+        total_compra = float(cost_estimate.get("total_compra_eur") or round(price_eur * 1.12))
+        inversion_total = round(total_compra + reforma_est_eur)
+        bruta_pct = round((alquiler_anual / price_eur) * 100.0, 1)
+        neta_pct = round((ingreso_neto_anual / max(1.0, inversion_total)) * 100.0, 1)
+
+        return {
+            "alquiler_mes_eur": alquiler_mes,
+            "alquiler_anual_eur": alquiler_anual,
+            "gastos_anuales_eur": gastos_anuales,
+            "cashflow_neto_mes_eur": int(round(ingreso_neto_anual / 12.0)),
+            "reforma_est_eur": reforma_est_eur,
+            "inversion_total_eur": inversion_total,
+            "rentabilidad_bruta_pct": bruta_pct,
+            "rentabilidad_neta_pct": neta_pct,
         }
 
     def analyze_raw_item(self, item: Dict[str, Any]) -> Dict[str, Any]:
@@ -719,6 +778,19 @@ class PropertyAnalyzer:
             effective_plot_m2=effective_plot_m2,
             surface_built_m2=built_m2,
         )
+        rental_est = self.estimate_rental_yield(
+            price_eur=price_eur,
+            asset_type=asset_type,
+            zone_id=zone_id,
+            effective_plot_m2=effective_plot_m2,
+            rooms=rooms,
+            title=title,
+            description=description,
+            cost_estimate=cost_estimate,
+            zdata=self.zones.get(zone_id, {}),
+        )
+        if rental_est:
+            cost_estimate["rental"] = rental_est
 
         from src.catastro import build_catastro_url, build_satellite_url, extract_cadastral_ref
 

@@ -29,6 +29,7 @@
       "ref_eur_m2_solar": 320,
       "ref_eur_m2_casa_reforma": 1900,
       "ref_eur_m2_piso": 2500,
+      "ref_alquiler_m2_mes": 11.5,
       "keywords": [
         "orihuela costa",
         "la zenia",
@@ -80,6 +81,7 @@
       "ref_eur_m2_solar": 340,
       "ref_eur_m2_casa_reforma": 520,
       "ref_eur_m2_piso": 1450,
+      "ref_alquiler_m2_mes": 7.5,
       "keywords": [
         "orihuela centro",
         "orihuela casco",
@@ -128,6 +130,7 @@
       "ref_eur_m2_solar": 230,
       "ref_eur_m2_casa_reforma": 650,
       "ref_eur_m2_piso": 1350,
+      "ref_alquiler_m2_mes": 8.5,
       "keywords": [
         "montepinar",
         "urbanizacion montepinar",
@@ -144,6 +147,7 @@
       "ref_eur_m2_solar": 210,
       "ref_eur_m2_casa_reforma": 460,
       "ref_eur_m2_piso": 1100,
+      "ref_alquiler_m2_mes": 6.5,
       "keywords": [
         "raiguero de bonanza",
         "riguero de bonanza",
@@ -163,6 +167,7 @@
       "ref_eur_m2_solar": 205,
       "ref_eur_m2_casa_reforma": 450,
       "ref_eur_m2_piso": 1100,
+      "ref_alquiler_m2_mes": 6.5,
       "keywords": [
         "raiguero de levante",
         "riguero de levante",
@@ -178,6 +183,7 @@
       "ref_eur_m2_solar": 195,
       "ref_eur_m2_casa_reforma": 430,
       "ref_eur_m2_piso": 1050,
+      "ref_alquiler_m2_mes": 6.4,
       "keywords": [
         "benferri",
         "benferry",
@@ -194,6 +200,7 @@
       "ref_eur_m2_solar": 185,
       "ref_eur_m2_casa_reforma": 410,
       "ref_eur_m2_piso": 1000,
+      "ref_alquiler_m2_mes": 6.2,
       "keywords": [
         "granja de rocamora",
         "la granja de rocamora",
@@ -208,6 +215,7 @@
       "ref_eur_m2_solar": 190,
       "ref_eur_m2_casa_reforma": 420,
       "ref_eur_m2_piso": 1100,
+      "ref_alquiler_m2_mes": 6.5,
       "keywords": [
         "orihuela pedanias",
         "la aparecida",

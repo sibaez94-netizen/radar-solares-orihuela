@@ -708,7 +708,7 @@
         ⭐ Favoritos y Notas <span class="tab-count" id="tc-favs">0</span>
       </button>
       <button class="tab-btn" data-tab="subastas">
-        ⚖️ Subastas (BOE + Proc.) <span class="tab-count" id="tc-subastas">0</span>
+        ⚖️ Subastas y Remates <span class="tab-count" id="tc-subastas">0</span>
       </button>
       <button class="tab-btn" data-tab="fuentes">
         📡 Estado de Fuentes <span class="tab-count" id="tc-fuentes">0</span>
@@ -765,6 +765,7 @@
           <option value="ALL">Todos los vendedores</option>
           <option value="particular">👤 Solo particulares</option>
           <option value="banco">🏦 Activos bancarios</option>
+          <option value="subasta">⚖️ Subasta / Cesión de remate</option>
           <option value="signals">⚡ Con señales (urge, herencia, esquina...)</option>
           <option value="stagnant">🕰️ > 90 días en venta (negociables)</option>
           <option value="dups">👯 Con duplicados en otros portales</option>
@@ -774,7 +775,8 @@
         <label for="f-sort">Ordenar por</label>
         <select class="inp" id="f-sort">
           <option value="score">🔥 Mayor Score de Chollo</option>
-          <option value="eur_m2_asc">💎 Menor €/m² de parcela</option>
+          <option value="yield_desc">💰 Mayor Rentabilidad Alquiler (%)</option>
+          <option value="eur_m2_asc">💎 Menor €/m²</option>
           <option value="price_asc">💶 Menor Precio Total</option>
           <option value="m2_desc">📐 Mayor Superficie (m²)</option>
           <option value="drop_desc">📉 Mayor Bajada de Precio (%)</option>
@@ -815,12 +817,13 @@
     <!-- Excel Spreadsheet Section -->
     <section class="auctions-sec" id="auctions-sec">
       <div class="auc-note">
-        <b>⚖️ Subastas públicas del Portal del BOE</b> (judiciales, Agencia Tributaria, Seguridad Social y notariales) con bienes en tus zonas.
-        El <b>descuento</b> compara el valor de subasta con el €/m² de referencia de la zona y es orientativo.
+        <b>⚖️ Subastas públicas, concursales y cesiones de remate</b> (Portal del BOE, Subastas Procuradores, Eactivos y Gobid) en tus zonas contempladas (fuera de Orihuela Costa).
+        El <b>descuento</b> compara el valor de subasta/puja con el €/m² de referencia de la zona (solar, casa o piso) y es orientativo.
         Antes de pujar revisa siempre la <b>nota simple y la certificación de cargas</b> del Registro, el catastro y el estado de ocupación.
-        Para pujar hay que registrarse en el portal y consignar el depósito (normalmente el 5%).
       </div>
       <div class="auc-grid" id="auc-grid"></div>
+      <h4 style="margin:22px 0 8px;font-size:14px;color:var(--accent);" id="auc-portals-title"></h4>
+      <div class="auc-grid" id="auc-grid-portals"></div>
       <h4 style="margin:18px 0 8px;font-size:14px;color:var(--muted);" id="auc-others-title"></h4>
       <div class="auc-grid" id="auc-grid-others"></div>
     </section>
@@ -1150,7 +1153,8 @@
       $('tc-all').textContent = all.length;
       $('tc-retirados').textContent = retirados;
       $('tc-favs').textContent = favCount;
-      $('tc-subastas').textContent = STATE.auctions.filter(a => a.is_target_type).length;
+      const portalSubastasCount = all.filter(x => !x.is_orihuela_costa && (x.negotiation_signals || []).some(s => s.includes('Subasta'))).length;
+      $('tc-subastas').textContent = STATE.auctions.filter(a => a.is_target_type).length + portalSubastasCount;
       const sh = STATE.sourceHealth || [];
       const okSrc = sh.filter(s => s.status === 'ok').length;
       $('tc-fuentes').textContent = sh.length ? `${okSrc}/${sh.length}` : '0';
@@ -1184,6 +1188,7 @@
         if (STATE.type !== 'ALL' && item.asset_type !== STATE.type) return false;
         if (STATE.seller === 'particular' && item.seller_type !== 'particular') return false;
         if (STATE.seller === 'banco' && item.seller_type !== 'banco') return false;
+        if (STATE.seller === 'subasta' && !(item.negotiation_signals || []).some(s => s.includes('Subasta'))) return false;
         if (STATE.seller === 'signals' && !(item.negotiation_signals && item.negotiation_signals.length)) return false;
         if (STATE.seller === 'stagnant' && (item.dias_en_venta || 0) < 90) return false;
         if (STATE.seller === 'dups' && !(item.other_listings && item.other_listings.length)) return false;
@@ -1198,6 +1203,11 @@
         return true;
       }).sort((a, b) => {
         if (STATE.sort === 'score') return (b.chollo_score || 0) - (a.chollo_score || 0);
+        if (STATE.sort === 'yield_desc') {
+          const ya = (a.cost_estimate && a.cost_estimate.rental && a.cost_estimate.rental.rentabilidad_neta_pct) || -1;
+          const yb = (b.cost_estimate && b.cost_estimate.rental && b.cost_estimate.rental.rentabilidad_neta_pct) || -1;
+          return yb - ya;
+        }
         if (STATE.sort === 'eur_m2_asc') return (a.eur_per_m2 || 99999) - (b.eur_per_m2 || 99999);
         if (STATE.sort === 'price_asc') return (a.price_eur || 9999999) - (b.price_eur || 9999999);
         if (STATE.sort === 'm2_desc') return (b.effective_plot_m2 || 0) - (a.effective_plot_m2 || 0);
@@ -1353,46 +1363,90 @@
     }
     function auctionCard(a, secondary) {
       const zoneOk = STATE.zone === 'ALL' || a.zone_id === STATE.zone;
+      const typeOk = STATE.type === 'ALL' || a.asset_type === STATE.type;
       const q = (STATE.search || '').toLowerCase();
-      const txt = `${a.localidad} ${a.direccion} ${a.descripcion} ${a.id_subasta}`.toLowerCase();
-      if (!zoneOk || (q && !txt.includes(q))) return '';
+      const txt = `${a.fuente || ''} ${a.localidad || ''} ${a.direccion || ''} ${a.titulo || ''} ${a.descripcion || ''} ${a.id_subasta || ''}`.toLowerCase();
+      if (!zoneOk || !typeOk || (q && !txt.includes(q))) return '';
       const m2 = a.superficie_efectiva_m2;
       const d = a.descuento_vs_mercado_pct;
+      const valSub = a.valor_subasta_eur ?? a.valor_subasta;
+      const tasac = a.tasacion_eur ?? a.tasacion;
+      const dirTxt = a.direccion || a.titulo || '';
+      const fuente = a.fuente || 'BOE';
       const risks = (a.riesgos || []).map(r => `<li>${escH(r)}</li>`).join('');
       const pros = (a.score_reasons || []).map(escH).join(' · ');
       const isNew = a.first_seen_at && (Date.now() - new Date(a.first_seen_at)) < 36 * 3600 * 1000;
+      const catUrl = (a.catastro_info || {}).url
+        || (a.referencia_catastral && a.referencia_catastral.length >= 14
+            ? `https://www1.sedecatastro.gob.es/CYCBienInmueble/OVCListaBienes.aspx?RC1=${encodeURIComponent(a.referencia_catastral.slice(0,7))}&RC2=${encodeURIComponent(a.referencia_catastral.slice(7,14))}`
+            : (a.lat && a.lon ? `https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx?buscar=S&lat=${a.lat}&lon=${a.lon}` : ''));
+      const descBadge = d == null ? '—' : `<span style="color:${d >= 20 ? 'var(--accent)' : 'inherit'}">${fmtNum(Math.abs(d))}${d >= 0 ? '% por debajo' : '% por encima'}</span>`;
       return `<article class="auc-card ${secondary ? 'secondary' : ''}">
         <div class="auc-head">
           <div>
-            <div class="auc-tag">${escH(a.asset_label)} · ${escH(a.localidad)} · ${escH(a.estado)}${isNew ? '<span class="auc-new">NUEVA</span>' : ''}</div>
+            <div class="auc-tag">${escH(fuente)} · ${escH(a.asset_label)} · ${escH(a.zone_name || a.localidad)} · ${escH(a.estado || 'Activa')}${isNew ? '<span class="auc-new">NUEVA</span>' : ''}</div>
             <a class="auc-title" href="${escH(a.url)}" target="_blank" rel="noopener">${escH(a.id_subasta)}${a.lote ? ' · Lote ' + a.lote : ''}</a>
-            <div style="font-size:12.5px;color:var(--muted);">${escH(a.direccion)} · ${escH(a.tipo_subasta)}</div>
+            <div style="font-size:12.5px;color:var(--muted);">${escH(dirTxt)} · ${escH(a.tipo_subasta || '')}</div>
           </div>
           <span class="auc-score">${a.score ?? '–'}/100</span>
         </div>
         <div class="auc-kv">
-          <span>Valor subasta: <b>${fmtEur(a.valor_subasta_eur)}</b></span>
-          <span>Tasación: <b>${a.tasacion_eur ? fmtEur(a.tasacion_eur) : '—'}</b></span>
+          <span>Valor subasta: <b>${fmtEur(valSub)}</b></span>
+          <span>Tasación: <b>${tasac ? fmtEur(tasac) : '—'}</b></span>
           <span>Puja mínima: <b>${escH(a.puja_minima_texto || '—')}</b></span>
-          <span>Depósito: <b>${a.deposito_eur ? fmtEur(a.deposito_eur) : '—'}</b></span>
+          <span>Depósito: <b>${a.deposito_eur === 0 ? 'No requiere' : (a.deposito_eur ? fmtEur(a.deposito_eur) : '—')}</b></span>
           <span>Superficie: <b>${m2 ? fmtNum(m2) + ' m²' : 'no consta'}</b></span>
-          <span>Frente a la zona: <b>${d == null ? '—' : fmtNum(Math.abs(d)) + (d >= 0 ? '% por debajo' : '% por encima')}</b></span>
+          <span>Frente a la zona: <b>${descBadge}</b></span>
           <span>Cierra: <b>${fmtFecha(a.fecha_fin)}</b></span>
           <span>Pujas: <b>${escH((a.pujas || {}).texto || '—')}</b></span>
         </div>
         ${pros ? `<div class="auc-pros">✅ ${pros}</div>` : ''}
         ${risks ? `<ul class="auc-risks">${risks}</ul>` : ''}
-        ${(a.documentos || []).length ? `<div style="font-size:12px;">${a.documentos.map(dc => `<a href="${escH(dc.url)}" target="_blank" rel="noopener" style="color:#7c3aed;margin-right:10px;">📄 ${escH(dc.titulo)}</a>`).join('')}</div>` : ''}
-        <div class="auc-desc">${escH(a.descripcion)}</div>
+        <div style="font-size:12px;display:flex;gap:10px;flex-wrap:wrap;">
+          ${catUrl ? `<a href="${escH(catUrl)}" target="_blank" rel="noopener" style="color:#0369a1;font-weight:700;">🏛️ Catastro${a.referencia_catastral ? ' (' + escH(a.referencia_catastral) + ')' : ''}</a>` : ''}
+          ${(a.documentos || []).map(dc => `<a href="${escH(dc.url)}" target="_blank" rel="noopener" style="color:#7c3aed;">📄 ${escH(dc.titulo)}</a>`).join('')}
+        </div>
+        <div class="auc-desc">${escH(a.descripcion || '')}</div>
       </article>`;
     }
     function renderAuctions() {
       const targets = STATE.auctions.filter(a => a.is_target_type);
       const others = STATE.auctions.filter(a => !a.is_target_type);
       const html = targets.map(a => auctionCard(a, false)).join('');
-      $('auc-grid').innerHTML = html || `<div style="grid-column:1/-1;text-align:center;padding:36px;color:var(--muted);background:var(--bg-card);border-radius:14px;border:1px solid var(--line-soft);">No hay subastas de solares o casas en estas zonas ahora mismo.</div>`;
+      $('auc-grid').innerHTML = html || `<div style="grid-column:1/-1;text-align:center;padding:36px;color:var(--muted);background:var(--bg-card);border-radius:14px;border:1px solid var(--line-soft);">No hay subastas judiciales o concursales activas que coincidan con estos filtros en tus zonas ahora mismo.</div>`;
+
+      const q = (STATE.search || '').toLowerCase();
+      const portalSubs = STATE.listings.filter(x => {
+        if (x.retirado || x.is_orihuela_costa) return false;
+        if (!(x.negotiation_signals || []).some(s => s.includes('Subasta'))) return false;
+        if (STATE.zone !== 'ALL' && x.zone_id !== STATE.zone) return false;
+        if (STATE.type !== 'ALL' && x.asset_type !== STATE.type) return false;
+        if (q && !`${x.title || ''} ${x.description || ''} ${x.zone_name || ''} ${x.portal || ''}`.toLowerCase().includes(q)) return false;
+        return true;
+      }).sort((a, b) => (b.chollo_score || 0) - (a.chollo_score || 0));
+
+      $('auc-portals-title').textContent = portalSubs.length ? `🏦 En portales y bancos procedentes de subasta / cesión de remate (${portalSubs.length})` : '';
+      $('auc-grid-portals').innerHTML = portalSubs.map(x => `
+        <article class="auc-card">
+          <div class="auc-head">
+            <div>
+              <div class="auc-tag">${escH(x.portal)} · ${escH(x.asset_label)} · ${escH(x.zone_name)}</div>
+              <a class="auc-title" href="${escH(x.url)}" target="_blank" rel="noopener">${escH(x.title)}</a>
+            </div>
+            <span class="auc-score">${x.chollo_score ?? '–'}/100</span>
+          </div>
+          <div class="auc-kv">
+            <span>Precio: <b>${fmtEur(x.price_eur)}</b></span>
+            <span>Superficie: <b>${x.effective_plot_m2 ? fmtNum(x.effective_plot_m2) + ' m²' : 'no consta'}</b></span>
+            <span>Ratio: <b>${x.eur_per_m2 ? fmtNum(x.eur_per_m2) + ' €/m²' : '—'}</b></span>
+            <span>Frente a zona: <b>${x.discount_vs_ref_pct != null ? (x.discount_vs_ref_pct >= 0 ? fmtNum(x.discount_vs_ref_pct) + '% por debajo' : fmtNum(-x.discount_vs_ref_pct) + '% por encima') : '—'}</b></span>
+          </div>
+          <div class="auc-desc">${escH(x.description || '')}</div>
+        </article>
+      `).join('');
+
       const htmlO = others.map(a => auctionCard(a, true)).join('');
-      $('auc-others-title').textContent = htmlO ? `Otras subastas en tus zonas (pisos, locales, fincas rústicas): ${others.length}` : '';
+      $('auc-others-title').textContent = htmlO ? `Otras subastas en tus zonas (garajes, locales, fincas rústicas): ${others.length}` : '';
       $('auc-grid-others').innerHTML = htmlO;
     }
 
@@ -1510,8 +1564,14 @@
         const ce = it.cost_estimate || {};
         let costHtml = '';
         if (ce.total_compra_eur) {
+          const r = ce.rental || null;
+          const rentLine = r && r.alquiler_mes_eur
+            ? `<br>🏠 <b>Alquiler est.:</b> ~${fmtEur(r.alquiler_mes_eur)}/mes · <b>Bruta ${r.rentabilidad_bruta_pct.toFixed(1)}%</b> · <b style="color:var(--accent)">Neta ${r.rentabilidad_neta_pct.toFixed(1)}%</b> (~${fmtEur(r.cashflow_neto_mes_eur)}/mes netos`
+              + (r.reforma_est_eur ? `, incl. reforma est. ${fmtEur(r.reforma_est_eur)}` : '') + `)`
+            : '';
           costHtml = `<div class="cost-box">💶 <b>Coste real escriturado</b> (${escH(ce.tax_label || 'ITP 10%')} + notaría): <b>${fmtEur(ce.total_compra_eur)}</b>`
-            + (ce.demolition_eur ? `<br>🧱 <b>Como solar limpio (+derribo est. ${fmtEur(ce.demolition_eur)}):</b> <b>${fmtEur(ce.total_solar_limpio_eur)}</b>${ce.eur_m2_llave ? ` (${fmtNum(ce.eur_m2_llave)} €/m²)` : ''}` : (ce.eur_m2_llave ? ` · <b>${fmtNum(ce.eur_m2_llave)} €/m² llave</b>` : ''))
+            + (ce.demolition_eur ? `<br>🧱 <b>Como solar limpio (+derribo est. ${fmtEur(ce.demolition_eur)}):</b> <b>${fmtEur(ce.total_solar_limpio_eur)}</b>${ce.eur_m2_llave ? ` (${fmtNum(ce.eur_m2_llave)} €/m²)` : ''}` : (ce.eur_m2_llave && !isPiso ? ` · <b>${fmtNum(ce.eur_m2_llave)} €/m² llave</b>` : ''))
+            + rentLine
             + `</div>`;
         }
         const ci = it.catastro_info || {};

@@ -28,8 +28,9 @@ def normalize_text(text: str) -> str:
 
 
 def _sin_guiones(text: str) -> str:
-    """Las URLs separan palabras con guiones o guiones bajos (playa_flamenca, orihuela-costa)."""
-    return re.sub(r"[_\-/]+", " ", text)
+    """Las URLs separan palabras con guiones o guiones bajos y a veces pegan el CP al final (las_ramblas03189)."""
+    s = re.sub(r"[_\-/]+", " ", text)
+    return re.sub(r"([a-z])(\d{5})(?!\d)", r"\1 \2", s)
 
 
 def load_config(config_path: Optional[str] = None) -> Dict[str, Any]:
@@ -53,7 +54,10 @@ class PropertyAnalyzer:
         norm = normalize_text(full_text)
         norm_sg = _sin_guiones(norm)
         for kw in self.excluded_costa:
-            if kw and (kw in norm or _sin_guiones(kw) in norm_sg):
+            if not kw:
+                continue
+            nkw = _sin_guiones(kw)
+            if re.search(r"\b" + re.escape(nkw) + r"\b", norm_sg) or (len(kw) >= 6 and kw in norm):
                 return True
         return False
 
@@ -128,7 +132,7 @@ class PropertyAnalyzer:
         norm_title = normalize_text(f"{title} {raw_type}")
         norm_all = normalize_text(f"{title} {raw_type} {description}")
 
-        # 1. Descartar pisos/apartamentos en altura, locales, oficinas, garajes o naves salvo que sea una casa entera o solar
+        # 1. Detectar pisos/apartamentos/áticos/dúplex/bajos/locales/garajes salvo que sea casa entera o solar
         high_rise_terms = [
             r"\bpiso\b",
             r"\bpisos\b",
@@ -145,6 +149,9 @@ class PropertyAnalyzer:
             r"\bduplex\b",
             r"\bestudio\b",
             r"\bplanta alta\b",
+            r"\bentresuelo\b",
+            r"^bajo\b",
+            r"\bbungalow\b",
         ]
         is_house_or_plot = any(
             w in norm_title
@@ -416,6 +423,8 @@ class PropertyAnalyzer:
 
         if asset_type == "casa_planta_baja":
             ref_m2 = zdata.get("ref_eur_m2_casa_reforma", 450.0)
+        elif asset_type == "piso_o_vivienda":
+            ref_m2 = zdata.get("ref_eur_m2_piso", 1400.0)
         else:
             ref_m2 = zdata.get("ref_eur_m2_solar", 220.0)
 
@@ -437,16 +446,25 @@ class PropertyAnalyzer:
         elif discount_pct <= -25:
             reasons.append(f"Precio/m² elevado respecto a la zona ({eur_m2:.0f} €/m²)")
 
-        # Bonus por superficie >= 180 m²
-        min_hl = self.filters.get("min_highlight_plot_m2", 180)
-        if effective_plot_m2 >= min_hl:
-            score += 6
-            if effective_plot_m2 >= 300:
+        # Bonus/penalización por superficie (diferenciado para pisos vs solares/casas)
+        if asset_type == "piso_o_vivienda":
+            min_piso = self.filters.get("min_piso_m2", 45)
+            if effective_plot_m2 >= 90:
                 score += 4
-                reasons.append(f"Gran amplitud de parcela ({effective_plot_m2:.0f} m²)")
+                reasons.append(f"Buena amplitud de vivienda ({effective_plot_m2:.0f} m²)")
+            elif effective_plot_m2 < min_piso:
+                score -= 10
+                reasons.append(f"Superficie reducida ({effective_plot_m2:.0f} m² < {min_piso} m²)")
         else:
-            score -= 10
-            reasons.append(f"Parcela inferior al objetivo principal ({effective_plot_m2:.0f} m² < {min_hl} m²)")
+            min_hl = self.filters.get("min_highlight_plot_m2", 180)
+            if effective_plot_m2 >= min_hl:
+                score += 6
+                if effective_plot_m2 >= 300:
+                    score += 4
+                    reasons.append(f"Gran amplitud de parcela ({effective_plot_m2:.0f} m²)")
+            else:
+                score -= 10
+                reasons.append(f"Parcela inferior al objetivo principal ({effective_plot_m2:.0f} m² < {min_hl} m²)")
 
         # Bonus por bajada histórica de precio registrada
         if price_drop_pct > 0:
@@ -454,14 +472,25 @@ class PropertyAnalyzer:
             reasons.append(f"Ha bajado un {price_drop_pct:.1f}% desde que se detectó")
 
         # Bonus por palabras clave de oportunidad / edificabilidad
-        opportunity_signals = [
-            (["esquina", "chaflan", "dos calles", "2 calles", "tres calles"], 7, "Solar en esquina / da a dos calles"),
-            (["urge", "urgente", "oportunidad", "bajada de precio", "rebajado"], 6, "Vendedor indica urgencia / rebaja"),
-            (["negociable", "se escuchan ofertas", "haz tu oferta"], 4, "Precio negociable"),
-            (["herencia", "procedente de banco", "activo bancario", "sin comision"], 6, "Activo bancario / venta sin comisión"),
-            (["bajo + 2", "bajo + 3", "bajo mas dos", "bajo mas tres", "edificabilidad"], 5, "Alta edificabilidad (varias alturas)"),
-            (["agua y luz", "luz y agua", "suministros a pie", "vallado", "con escritura"], 4, "Suministros / servicios a pie de parcela"),
-        ]
+        if asset_type == "piso_o_vivienda":
+            opportunity_signals = [
+                (["urge", "urgente", "oportunidad", "bajada de precio", "rebajado"], 6, "Vendedor indica urgencia / rebaja"),
+                (["negociable", "se escuchan ofertas", "haz tu oferta"], 4, "Precio negociable"),
+                (["herencia", "procedente de banco", "activo bancario", "sin comision"], 6, "Activo bancario / venta sin comisión"),
+                (["ascensor"], 3, "Edificio con ascensor"),
+                (["garaje", "plaza de parking", "cochera"], 4, "Incluye garaje / parking"),
+                (["terraza", "balcon", "patio"], 3, "Con terraza / balcón"),
+                (["centrico", "centro", "glorieta", "teodomiro", "duque de tamames", "espenetas"], 3, "Ubicación céntrica en Orihuela"),
+            ]
+        else:
+            opportunity_signals = [
+                (["esquina", "chaflan", "dos calles", "2 calles", "tres calles", "3 calles"], 7, "Solar en esquina / da a dos calles"),
+                (["urge", "urgente", "oportunidad", "bajada de precio", "rebajado"], 6, "Vendedor indica urgencia / rebaja"),
+                (["negociable", "se escuchan ofertas", "haz tu oferta"], 4, "Precio negociable"),
+                (["herencia", "procedente de banco", "activo bancario", "sin comision"], 6, "Activo bancario / venta sin comisión"),
+                (["bajo + 2", "bajo + 3", "bajo mas dos", "bajo mas tres", "edificabilidad"], 5, "Alta edificabilidad (varias alturas)"),
+                (["agua y luz", "luz y agua", "suministros a pie", "vallado", "con escritura"], 4, "Suministros / servicios a pie de parcela"),
+            ]
         for kws, pts, label in opportunity_signals:
             if any(k in norm for k in kws):
                 score += pts
@@ -588,9 +617,10 @@ class PropertyAnalyzer:
             price_eur = self._parse_number(price_eur)
 
         full_text = f"{title} {location_raw} {description} {url}"
-        is_costa = self.is_orihuela_costa(full_text)
-
         zone_id, zone_name, tier, lat, lon = self.detect_zone(title, description, location_raw, url)
+        # Para no descartar viviendas del centro cuya descripción dice "a 20 min de Orihuela Costa / Torrevieja",
+        # comprobamos exclusiones de Costa y municipios externos sobre título + ubicación + URL (más zone_id).
+        is_costa = (zone_id == "orihuela_costa") or self.is_orihuela_costa(f"{title} {location_raw} {url}")
         if item.get("lat") and item.get("lon"):
             lat, lon = float(item["lat"]), float(item["lon"])
 
@@ -616,11 +646,21 @@ class PropertyAnalyzer:
         # Zonas en las que interesa verlo todo (Montepinar): no se descarta nada por
         # tipo, superficie ni precio, y todo entra en destacados y en el correo.
         sin_filtro = zone_id in set(self.filters.get("zonas_sin_filtro", []))
+        pisos_obj_zonas = set(self.filters.get("pisos_objetivo_zonas", []))
+        min_piso_m2 = float(self.filters.get("min_piso_m2", 45))
+        es_piso_objetivo = (
+            asset_type == "piso_o_vivienda"
+            and zone_id in pisos_obj_zonas
+            and not is_costa
+        )
 
         if sin_filtro:
             # En estas zonas todo interesa: cualquier tipo entra en destacados.
             if asset_type == "rustico_dudoso":
                 asset_label = "Suelo rústico / Huerta"
+            is_target_type = True
+        elif es_piso_objetivo:
+            # Pisos / apartamentos / áticos en Orihuela Centro: objetivo activo
             is_target_type = True
 
         # Regla estricta: evitar cualquier solar o terreno de más de 2.000 m² o rústico (< 40 €/m²)
@@ -643,11 +683,16 @@ class PropertyAnalyzer:
                 is_target_type = False
 
         min_hl = self.filters.get("min_highlight_plot_m2", 180)
-        is_highlighted = sin_filtro or (
-            is_target_type
-            and not is_costa
-            and min_hl <= effective_plot_m2 <= max_plot_m2
-        )
+        if sin_filtro:
+            is_highlighted = True
+        elif es_piso_objetivo:
+            is_highlighted = (effective_plot_m2 == 0 or min_piso_m2 <= effective_plot_m2 <= max_plot_m2)
+        else:
+            is_highlighted = (
+                is_target_type
+                and not is_costa
+                and min_hl <= effective_plot_m2 <= max_plot_m2
+            )
 
         score, reasons, eur_m2, discount_pct = self.calculate_chollo_score(
             price_eur=price_eur,

@@ -5,6 +5,7 @@ Se ejecuta diariamente desde GitHub Actions o manualmente con `python main.py`.
 """
 
 import argparse
+import json
 import os
 import sys
 from typing import Any, Dict, List, Optional
@@ -93,14 +94,51 @@ def clean_non_direct_urls(storage: StorageManager, analyzer: Optional[PropertyAn
             sin_filtro = bool(r["sin_filtro"])
 
             if analyzer:
-                re_eval = analyzer.analyze_raw_item(dict(r))
+                row_dict = dict(r)
+                row_dict["location"] = r["location_raw"] or ""
+                row_dict["price_drop_pct"] = r["price_drop_pct"] or 0.0
+                re_eval = analyzer.analyze_raw_item(row_dict)
                 atype = re_eval["asset_type"]
                 eff_m2 = re_eval["effective_plot_m2"] or 0
                 sin_filtro = bool(re_eval.get("sin_filtro"))
-                if re_eval.get("rooms") is not None:
-                    conn.execute("UPDATE listings SET rooms = ? WHERE id = ?", (re_eval["rooms"], lid))
                 conn.execute(
-                    "UPDATE listings SET sin_filtro = ? WHERE id = ?", (1 if sin_filtro else 0, lid)
+                    """
+                    UPDATE listings SET
+                        zone_id = ?,
+                        zone_name = ?,
+                        tier = ?,
+                        asset_type = ?,
+                        asset_label = ?,
+                        is_target_type = ?,
+                        is_orihuela_costa = ?,
+                        rooms = COALESCE(?, rooms),
+                        eur_per_m2 = COALESCE(?, eur_per_m2),
+                        discount_vs_ref_pct = ?,
+                        is_highlighted = ?,
+                        sin_filtro = ?,
+                        chollo_score = ?,
+                        chollo_reasons_json = ?,
+                        cost_json = COALESCE(NULLIF(?, '{}'), cost_json)
+                    WHERE id = ?
+                    """,
+                    (
+                        re_eval["zone_id"],
+                        re_eval["zone_name"],
+                        re_eval["tier"],
+                        re_eval["asset_type"],
+                        re_eval["asset_label"],
+                        1 if re_eval.get("is_target_type") else 0,
+                        1 if re_eval.get("is_orihuela_costa") else 0,
+                        re_eval.get("rooms"),
+                        re_eval.get("eur_per_m2"),
+                        re_eval.get("discount_vs_ref_pct"),
+                        1 if re_eval.get("is_highlighted") else 0,
+                        1 if sin_filtro else 0,
+                        re_eval.get("chollo_score", 50),
+                        json.dumps(re_eval.get("chollo_reasons") or [], ensure_ascii=False),
+                        json.dumps(re_eval.get("cost_estimate") or {}, ensure_ascii=False),
+                        lid,
+                    ),
                 )
 
             # Se guarda todo (pisos, Costa, rústicos, parcelas grandes) y se filtra en el

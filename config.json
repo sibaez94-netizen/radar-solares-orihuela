@@ -7,9 +7,14 @@
     "exclude_orihuela_costa": false,
     "exclude_high_rise_apartments": false,
     "exclude_non_buildable_rustic": false,
-    "_nota_guardar_todo": "Desde diciembre de 2026 se guarda TODO (pisos, chalets, Orihuela Costa, rústicos y parcelas grandes) y se filtra en el panel. 'Destacados' y el correo siguen centrados en solares y casas de 180–2.000 m² fuera de la Costa.",
+    "_nota_guardar_todo": "Desde diciembre de 2026 se guarda TODO (pisos, chalets, Orihuela Costa, rústicos y parcelas grandes) y se filtra en el panel. 'Destacados' y el correo incluyen solares y casas de 180–2.000 m² fuera de la Costa, todo Montepinar y los pisos en Orihuela Centro.",
     "max_price_eur": null,
     "chollo_threshold_score": 72,
+    "pisos_objetivo_zonas": [
+      "orihuela"
+    ],
+    "min_piso_m2": 45,
+    "_nota_pisos_objetivo": "En estas zonas los pisos, apartamentos, áticos y dúplex (desde min_piso_m2) entran en Destacados y se valoran con la referencia de €/m² de piso (ref_eur_m2_piso).",
     "zonas_sin_filtro": [
       "montepinar"
     ],
@@ -23,6 +28,7 @@
       "lon": -0.7395,
       "ref_eur_m2_solar": 320,
       "ref_eur_m2_casa_reforma": 1900,
+      "ref_eur_m2_piso": 2500,
       "keywords": [
         "orihuela costa",
         "la zenia",
@@ -37,6 +43,7 @@
         "playa flamenca",
         "punta prima",
         "las ramblas",
+        "las mojadas",
         "los dolses",
         "la regia",
         "aguamarina",
@@ -44,7 +51,25 @@
         "montezenia",
         "blue lagoon",
         "las piscinas",
-        "playa de la glea"
+        "playa de la glea",
+        "la florida",
+        "la chismosa",
+        "los altos",
+        "las colinas",
+        "vistabella",
+        "la cinuelica",
+        "zeniamar",
+        "alameda del mar",
+        "lomas de don juan",
+        "el galan",
+        "rocio del mar",
+        "dream hills",
+        "pau 8",
+        "pau 26",
+        "oasis beach",
+        "flamenca village",
+        "03189",
+        "03186"
       ]
     },
     "orihuela": {
@@ -54,12 +79,27 @@
       "lon": -0.944,
       "ref_eur_m2_solar": 340,
       "ref_eur_m2_casa_reforma": 520,
+      "ref_eur_m2_piso": 1450,
       "keywords": [
         "orihuela centro",
         "orihuela casco",
+        "orihuela nucleo urbano",
+        "nucleo urbano",
+        "orihuela ciudad",
         "casco antiguo",
         "casco historico",
         "centro orihuela",
+        "las espenetas",
+        "espenetas",
+        "los andenes",
+        "avenida teodomiro",
+        "teodomiro",
+        "loaces",
+        "ramon sije",
+        "armengola",
+        "glorieta",
+        "san francisco",
+        "santa lucia",
         "barrio nuevo",
         "san anton",
         "el palmeral",
@@ -76,7 +116,8 @@
         "puerta de la olma",
         "el rabaloche",
         "rabaloche",
-        "san isidro"
+        "san isidro",
+        "03300"
       ]
     },
     "montepinar": {
@@ -86,6 +127,7 @@
       "lon": -1.0315,
       "ref_eur_m2_solar": 230,
       "ref_eur_m2_casa_reforma": 650,
+      "ref_eur_m2_piso": 1350,
       "keywords": [
         "montepinar",
         "urbanizacion montepinar",
@@ -101,6 +143,7 @@
       "lon": -0.9868,
       "ref_eur_m2_solar": 210,
       "ref_eur_m2_casa_reforma": 460,
+      "ref_eur_m2_piso": 1100,
       "keywords": [
         "raiguero de bonanza",
         "riguero de bonanza",
@@ -119,6 +162,7 @@
       "lon": -0.971,
       "ref_eur_m2_solar": 205,
       "ref_eur_m2_casa_reforma": 450,
+      "ref_eur_m2_piso": 1100,
       "keywords": [
         "raiguero de levante",
         "riguero de levante",
@@ -133,6 +177,7 @@
       "lon": -0.9614,
       "ref_eur_m2_solar": 195,
       "ref_eur_m2_casa_reforma": 430,
+      "ref_eur_m2_piso": 1050,
       "keywords": [
         "benferri",
         "benferry",
@@ -148,6 +193,7 @@
       "lon": -0.8897,
       "ref_eur_m2_solar": 185,
       "ref_eur_m2_casa_reforma": 410,
+      "ref_eur_m2_piso": 1000,
       "keywords": [
         "granja de rocamora",
         "la granja de rocamora",
@@ -161,7 +207,9 @@
       "lon": -0.955,
       "ref_eur_m2_solar": 190,
       "ref_eur_m2_casa_reforma": 420,
+      "ref_eur_m2_piso": 1100,
       "keywords": [
+        "orihuela pedanias",
         "la aparecida",
         "aparecida",
         "arneva",
@@ -198,15 +246,29 @@
     "playa flamenca",
     "punta prima",
     "las ramblas",
+    "las mojadas",
     "lomas de cabo roig",
     "los dolses",
     "la regia",
     "aguamarina",
     "las filipinas",
     "mil palmeras",
+    "la florida",
+    "la chismosa",
+    "los altos",
+    "las colinas",
+    "vistabella",
+    "la cinuelica",
+    "zeniamar",
+    "alameda del mar",
+    "03189",
+    "03186",
     "torrevieja",
     "pilar de la horadada",
     "guardamar",
+    "bigastro",
+    "santomera",
+    "baina",
     "abanilla",
     "terreno-baina",
     "fortuna",
@@ -243,6 +305,16 @@
       "name": "Inmobiliaria 10 Soles",
       "url": "https://www.10soles.com/casas-de-pueblo-en-venta-20-1.html",
       "raw_type": "casa_planta_baja"
+    },
+    {
+      "name": "Inmobiliaria 10 Soles",
+      "url": "https://www.10soles.com/pisos-en-venta-en-orihuela-24-1-0736.html",
+      "raw_type": "piso"
+    },
+    {
+      "name": "Inmobiliaria 10 Soles",
+      "url": "https://www.10soles.com/pisos-en-venta-24-1.html",
+      "raw_type": "piso"
     },
     {
       "name": "Primer Grupo Vegacasa",

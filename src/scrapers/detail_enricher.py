@@ -173,7 +173,7 @@ def enrich_top_candidates(
     for idx, it in enumerate(analyzed_list):
         if it.get("is_orihuela_costa"):
             continue
-        if not it.get("sin_filtro") and it.get("asset_type") in (
+        if not it.get("sin_filtro") and not it.get("is_highlighted") and it.get("asset_type") in (
             "piso_o_vivienda", "chalet_vivienda", "otro_inmueble", "rustico_dudoso"
         ):
             continue

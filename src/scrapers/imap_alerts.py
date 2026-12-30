@@ -194,9 +194,9 @@ class ImapAlertsReader:
         patterns = [
             r"idealista\.com/(?:inmueble|pro)/?\d+",
             r"fotocasa\.es/.*/comprar/(?:terreno|vivienda|casa|edificio)/",
-            r"milanuncios\.com/(?:venta-de-)?(?:solares|terrenos|casas|chalets)[^\"']*-\d+\.htm",
-            r"pisos\.com/comprar/(?:terreno|solar|casa|chalet)-",
+            r"milanuncios\.com/(?:venta-de-)?(?:solares|terrenos|casas|chalets|pisos|aticos|apartamentos)[^\"']*-\d+\.htm",
+            r"pisos\.com/comprar/(?:terreno|solar|casa|chalet|piso|atico|apartamento|duplex|estudio|bajo)-",
             r"habitaclia\.com/comprar-",
-            r"yaencontre\.com/venta/(?:terrenos|casas)/inmueble-",
+            r"yaencontre\.com/venta/(?:terrenos|casas|pisos|aticos|apartamentos|duplex)/inmueble-",
         ]
         return any(re.search(p, u) for p in patterns)

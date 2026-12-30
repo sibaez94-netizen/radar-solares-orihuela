@@ -299,6 +299,8 @@
     .b-zone { background: var(--blue-soft); color: var(--blue); }
     .b-solar { background: var(--accent-soft); color: var(--accent); }
     .b-casa { background: var(--purple-soft); color: var(--purple); }
+    .b-piso { background: #e0e7ff; color: #3730a3; }
+    [data-theme="dark"] .b-piso { background: #312e81; color: #c7d2fe; }
     .b-urb { background: var(--amber-soft); color: var(--amber); }
     .b-drop { background: #fee2e2; color: #b91c1c; }
 
@@ -628,9 +630,9 @@
     <header>
       <div>
         <div class="brand-badge">● Agente Inmobiliario Autónomo · Vega Baja</div>
-        <h1>Radar de Solares y Casas de Pueblo a Reformar</h1>
+        <h1>Radar de Solares, Casas y Pisos en Orihuela Centro</h1>
         <div class="sub-zones">
-          Orihuela · Montepinar · Raiguero de Bonanza · Raiguero de Levante · Benferri · Granja de Rocamora
+          Orihuela Centro · Montepinar · Raiguero de Bonanza · Raiguero de Levante · Benferri · Granja de Rocamora
         </div>
       </div>
       <div class="head-actions">
@@ -655,7 +657,7 @@
     <!-- KPIs -->
     <section class="kpi-grid">
       <div class="kpi-card">
-        <div class="kpi-lbl">Destacados (≥ 180 m², y todo lo de Montepinar)</div>
+        <div class="kpi-lbl">Destacados (≥ 180 m², Pisos Centro y Montepinar)</div>
         <div class="kpi-val" id="k-hl" style="color:var(--accent)">–</div>
         <div class="kpi-sub" id="k-total">de – monitorizados en total</div>
       </div>
@@ -679,7 +681,10 @@
     <!-- Navigation Tabs -->
     <nav class="tabs-bar" id="main-tabs">
       <button class="tab-btn active" data-tab="principal">
-        🎯 Destacados (180–2.000 m² + Montepinar) <span class="tab-count" id="tc-principal">0</span>
+        🎯 Destacados (≥180 m² + Pisos Centro + Montepinar) <span class="tab-count" id="tc-principal">0</span>
+      </button>
+      <button class="tab-btn" data-tab="pisos_centro">
+        🏢 Pisos Orihuela Centro <span class="tab-count" id="tc-pisos-centro">0</span>
       </button>
       <button class="tab-btn" data-tab="excel">
         📊 Tabla Excel (Histórico) <span class="tab-count" id="tc-excel">0</span>
@@ -751,8 +756,8 @@
         <input class="inp" id="f-max-price" type="number" step="5000" placeholder="Sin tope" />
       </div>
       <div class="f-grp">
-        <label for="f-max-m2price">Tope €/m² Solar</label>
-        <input class="inp" id="f-max-m2price" type="number" step="10" placeholder="Ej. 250 €/m²" />
+        <label for="f-max-m2price">Tope €/m²</label>
+        <input class="inp" id="f-max-m2price" type="number" step="10" placeholder="Ej. 250 o 1200 €/m²" />
       </div>
       <div class="f-grp">
         <label for="f-seller">Vendedor / Señal</label>
@@ -988,6 +993,7 @@
           <option value="solar_urbano">Solar Urbano</option>
           <option value="solar_urbanizable">Solar Urbanizable</option>
           <option value="casa_planta_baja">Casa Planta Baja / A Reformar</option>
+          <option value="piso_o_vivienda">Piso / Apartamento (Orihuela Centro)</option>
         </select>
       </div>
       <div class="f-grp">
@@ -1121,20 +1127,24 @@
       const all = todos.filter(x => !x.retirado);
       const retirados = todos.length - all.length;
       const hl = all.filter(x => x.is_highlighted);
+      const pisosCentro = all.filter(x => x.zone_id === 'orihuela' && x.asset_type === 'piso_o_vivienda' && !x.is_orihuela_costa);
       const chollos = hl.filter(x => (x.chollo_score || 0) >= 72);
       const drops = all.filter(x => (x.price_drop_pct || 0) > 0);
       const favCount = all.filter(x => STATE.favs[x.id]).length;
 
       $('k-hl').textContent = hl.length;
-      $('k-total').textContent = `de ${all.length} monitorizados en base de datos`
-        + (retirados ? ` · ${retirados} ya retirados` : '');
+      $('k-total').textContent = `de ${all.length} monitorizados (${pisosCentro.length} pisos en Orihuela Centro)`
+        + (retirados ? ` · ${retirados} retirados` : '');
       $('k-chollos').textContent = chollos.length;
       $('k-drops').textContent = drops.length;
       $('k-med-solar').textContent = (STATE.stats.median_solar_eur_m2 ? fmtNum(STATE.stats.median_solar_eur_m2) : '205') + ' €/m²';
-      $('k-med-casa').textContent = `Casas a reformar: ${STATE.stats.median_casa_eur_m2 ? fmtNum(STATE.stats.median_casa_eur_m2) : '440'} €/m²`;
+      const medCasa = STATE.stats.median_casa_eur_m2 ? fmtNum(STATE.stats.median_casa_eur_m2) : '440';
+      const medPiso = STATE.stats.median_piso_orihuela_eur_m2 ? fmtNum(STATE.stats.median_piso_orihuela_eur_m2) : '1.450';
+      $('k-med-casa').textContent = `Casas: ${medCasa} €/m² · Pisos Centro: ${medPiso} €/m²`;
 
       $('tc-alertas').textContent = (STATE.alertas || []).length;
       $('tc-principal').textContent = hl.length;
+      $('tc-pisos-centro').textContent = pisosCentro.length;
       $('tc-excel').textContent = todos.length;
       $('tc-drops').textContent = drops.length;
       $('tc-all').textContent = all.length;
@@ -1147,25 +1157,28 @@
 
       const costa = all.filter(x => x.zone_id === 'orihuela_costa').length;
       const conFotos = todos.filter(x => x.fotos && x.fotos.n > 0).length;
-      $('source-status-txt').textContent = `${all.length} anuncios publicados ahora (${costa} en Orihuela Costa), `
+      $('source-status-txt').textContent = `${all.length} anuncios publicados ahora (${pisosCentro.length} pisos en Orihuela Centro, ${costa} en Orihuela Costa), `
         + `${retirados} retirados guardados y ${conFotos} con fotos archivadas. `
-        + `"Destacados" sigue mostrando solo solares y casas de 180–2.000 m² fuera de la Costa (y todo Montepinar); el resto está en "Todo".`;
+        + `"Destacados" incluye solares/casas de 180–2.000 m² fuera de la Costa, todo Montepinar y los pisos en Orihuela Centro.`;
     }
 
-    function getFilteredListings() {
+    function getFilteredListings(overrideTab) {
+      const tab = overrideTab || STATE.tab;
       return STATE.listings.filter(item => {
         const plotM2 = item.effective_plot_m2 || item.surface_plot_m2 || 0;
         // En las zonas sin filtro (Montepinar) se ve todo: cualquier tipo, superficie y precio
         const libre = !!item.sin_filtro;
+        const isPiso = item.asset_type === 'piso_o_vivienda';
 
         // Los retirados tienen su pestaña (con sus fotos) y salen también en la tabla histórica
-        if (STATE.tab === 'retirados') { if (!item.retirado) return false; }
-        else if (item.retirado && STATE.tab !== 'excel') return false;
+        if (tab === 'retirados') { if (!item.retirado) return false; }
+        else if (item.retirado && tab !== 'excel') return false;
 
-        // Destacados: lo de siempre (solares y casas de 180–2.000 m² fuera de la Costa + Montepinar)
-        if (STATE.tab === 'principal' && !item.is_highlighted) return false;
-        if (STATE.tab === 'drops' && !(item.price_drop_pct > 0)) return false;
-        if (STATE.tab === 'favs' && !STATE.favs[item.id] && !STATE.notes[item.id]) return false;
+        // Destacados: solares/casas 180–2.000 m² fuera de Costa + Montepinar + Pisos Orihuela Centro
+        if (tab === 'principal' && !item.is_highlighted) return false;
+        if (tab === 'pisos_centro' && !(item.zone_id === 'orihuela' && isPiso && !item.is_orihuela_costa)) return false;
+        if (tab === 'drops' && !(item.price_drop_pct > 0)) return false;
+        if (tab === 'favs' && !STATE.favs[item.id] && !STATE.notes[item.id]) return false;
 
         if (STATE.zone !== 'ALL' && item.zone_id !== STATE.zone) return false;
         if (STATE.type !== 'ALL' && item.asset_type !== STATE.type) return false;
@@ -1174,7 +1187,7 @@
         if (STATE.seller === 'signals' && !(item.negotiation_signals && item.negotiation_signals.length)) return false;
         if (STATE.seller === 'stagnant' && (item.dias_en_venta || 0) < 90) return false;
         if (STATE.seller === 'dups' && !(item.other_listings && item.other_listings.length)) return false;
-        if (STATE.minM2 > 0 && plotM2 < STATE.minM2 && !(libre && STATE.minM2Auto)) return false;
+        if (STATE.minM2 > 0 && plotM2 < STATE.minM2 && !((libre || isPiso) && STATE.minM2Auto)) return false;
         if (STATE.maxPrice && item.price_eur && item.price_eur > STATE.maxPrice) return false;
         if (STATE.maxM2Price && item.eur_per_m2 && item.eur_per_m2 > STATE.maxM2Price) return false;
 
@@ -1444,8 +1457,12 @@
 
       const grid = $('listings-grid');
       if (!items.length) {
+        const inAll = (STATE.tab !== 'all' && STATE.tab !== 'retirados') ? getFilteredListings('all').length : 0;
+        const altBtn = inAll > 0
+          ? `<div style="margin-top:12px;"><button class="btn pri" onclick="window.__switchToAll()">🗂️ Ver los ${fmtNum(inAll)} anuncios en la pestaña «Todo»</button></div>`
+          : '';
         grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:48px;color:var(--muted);background:var(--bg-card);border-radius:14px;border:1px solid var(--line-soft);">
-          No hay solares ni casas que coincidan con estos filtros. Prueba a bajar el filtro de m² o seleccionar "Todas las Zonas".
+          No hay inmuebles que coincidan con estos filtros en esta pestaña. Prueba a bajar el filtro de m² o seleccionar "Todas las Zonas".${altBtn}
         </div>`;
         return;
       }
@@ -1459,7 +1476,8 @@
       grid.innerHTML = visibles.map(it => {
         const score = it.chollo_score || 50;
         const scClass = score >= 75 ? 'sc-hi' : score >= 62 ? 'sc-md' : 'sc-lo';
-        const typeBadge = it.asset_type === 'casa_planta_baja' ? 'b-casa' : it.asset_type === 'solar_urbanizable' ? 'b-urb' : 'b-solar';
+        const isPiso = it.asset_type === 'piso_o_vivienda';
+        const typeBadge = isPiso ? 'b-piso' : it.asset_type === 'casa_planta_baja' ? 'b-casa' : it.asset_type === 'solar_urbanizable' ? 'b-urb' : 'b-solar';
         const plotM2 = it.effective_plot_m2 || it.surface_plot_m2 || 0;
         const isFav = !!STATE.favs[it.id];
         const note = STATE.notes[it.id] || '';
@@ -1467,7 +1485,7 @@
           ? `<span class="badge b-drop">▼ Rebajado -${it.price_drop_pct.toFixed(1)}% (-${fmtEur(it.price_drop_eur)})</span>`
           : '';
         const libre = !!it.sin_filtro;
-        const sizeWarn = (plotM2 < 180 && plotM2 > 0 && !libre)
+        const sizeWarn = (plotM2 < 180 && plotM2 > 0 && !libre && !isPiso)
           ? `<span class="badge" style="background:var(--bg-subtle);color:var(--muted)">Parcela &lt; 180 m²</span>`
           : '';
 
@@ -1532,7 +1550,7 @@
         const satUrl = it.maps_url || (it.lat && it.lon ? `https://www.google.com/maps/@${it.lat},${it.lon},18z/data=!3m1!1e3` : '');
 
         return `
-          <article class="prop-card ${score >= 75 ? 'chollo-high' : ''} ${plotM2 < 180 ? 'secondary-size' : ''}">
+          <article class="prop-card ${score >= 75 ? 'chollo-high' : ''} ${(!isPiso && plotM2 < 180) ? 'secondary-size' : ''}">
             ${coverHtml}
             <div class="card-top">
               <div class="badges">
@@ -1559,14 +1577,14 @@
                 <small>${it.initial_price_eur && it.initial_price_eur > it.price_eur ? 'Antes: ' + fmtEur(it.initial_price_eur) : 'Precio inicial'}</small>
               </div>
               <div class="m-box">
-                <span>Parcela / Solar</span>
+                <span>${isPiso ? 'Superficie' : 'Parcela / Solar'}</span>
                 <b>${fmtNum(plotM2)} m²</b>
-                <small>${it.surface_built_m2 ? fmtNum(it.surface_built_m2) + ' m² const.' : '≈ ' + (plotM2 / 1118).toFixed(2) + ' tahúllas'}</small>
+                <small>${isPiso ? (it.rooms ? it.rooms + ' hab.' : 'Piso / Vivienda') : (it.surface_built_m2 ? fmtNum(it.surface_built_m2) + ' m² const.' : '≈ ' + (plotM2 / 1118).toFixed(2) + ' tahúllas')}</small>
               </div>
               <div class="m-box">
-                <span>Ratio Suelo</span>
+                <span>${isPiso ? 'Precio / m²' : 'Ratio Suelo'}</span>
                 <b style="color:var(--accent)">${it.eur_per_m2 ? fmtNum(it.eur_per_m2) + ' €/m²' : '–'}</b>
-                <small>${it.discount_vs_ref_pct > 0 ? '-' + it.discount_vs_ref_pct.toFixed(0) + '% vs zona' : 'Referencia zona'}</small>
+                <small>${it.discount_vs_ref_pct > 0 ? '-' + it.discount_vs_ref_pct.toFixed(0) + '% vs zona' : (isPiso ? 'Referencia piso' : 'Referencia zona')}</small>
               </div>
             </div>
 
@@ -1674,7 +1692,7 @@
       // Con miles de anuncios el mapa se vuelve lento: se pintan los 1.500 primeros del filtro
       items.slice(0, 1500).forEach(it => {
         if (!it.lat || !it.lon) return;
-        const color = (it.chollo_score || 0) >= 75 ? '#059669' : it.asset_type === 'casa_planta_baja' ? '#7e22ce' : '#0284c7';
+        const color = (it.chollo_score || 0) >= 75 ? '#059669' : it.asset_type === 'piso_o_vivienda' ? '#4f46e5' : it.asset_type === 'casa_planta_baja' ? '#7e22ce' : '#0284c7';
         const marker = L.circleMarker([it.lat, it.lon], {
           radius: 9,
           fillColor: color,
@@ -1743,6 +1761,17 @@
     window.__filterZone = zid => {
       STATE.zone = zid;
       document.querySelectorAll('.z-pill').forEach(b => b.classList.toggle('active', b.dataset.zone === zid));
+      renderAll();
+    };
+
+    window.__switchToAll = () => {
+      STATE.tab = 'all';
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'all'));
+      if (STATE.minM2Auto) {
+        $('f-min-m2').value = 0;
+        STATE.minM2 = 0;
+        STATE.minM2Auto = false;
+      }
       renderAll();
     };
 
@@ -1875,11 +1904,22 @@
       STATE.tab = btn.dataset.tab;
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
       // El 180 de la pestaña "Destacados" lo pone el panel, no el usuario: por eso
-      // se anota, para no aplicarlo a las zonas sin filtro (Montepinar).
+      // se anota, para no aplicarlo a Montepinar ni a los pisos en Orihuela Centro.
       STATE.minM2Auto = false;
+      if (STATE.tab === 'pisos_centro') {
+        $('f-min-m2').value = 0;
+        if (STATE.zone !== 'ALL' && STATE.zone !== 'orihuela') {
+          STATE.zone = 'ALL';
+          document.querySelectorAll('.z-pill').forEach(b => b.classList.toggle('active', b.dataset.zone === 'ALL'));
+        }
+        if (STATE.type !== 'ALL' && STATE.type !== 'piso_o_vivienda') {
+          STATE.type = 'ALL';
+          $('f-type').value = 'ALL';
+        }
+      }
       if (STATE.tab === 'all' || STATE.tab === 'excel' || STATE.tab === 'retirados') $('f-min-m2').value = 0;
       if (STATE.tab === 'retirados' && $('f-sort').value === 'score') { $('f-sort').value = 'recent'; STATE.sort = 'recent'; }
-      else if (STATE.tab === 'principal' && +$('f-min-m2').value < 180) {
+      else if (STATE.tab === 'principal' && +$('f-min-m2').value < 180 && STATE.type !== 'piso_o_vivienda') {
         $('f-min-m2').value = 180;
         STATE.minM2Auto = true;
       }
@@ -1906,7 +1946,11 @@
     ['f-search', 'f-type', 'f-seller', 'f-min-m2', 'f-max-price', 'f-max-m2price', 'f-sort'].forEach(id => {
       $(id).oninput = $(id).onchange = () => {
         STATE.search = $('f-search').value.trim();
+        const prevType = STATE.type;
         STATE.type = $('f-type').value;
+        if (id === 'f-type' && STATE.type === 'piso_o_vivienda' && prevType !== 'piso_o_vivienda' && STATE.minM2Auto) {
+          $('f-min-m2').value = 0;
+        }
         STATE.seller = $('f-seller').value;
         STATE.minM2 = +$('f-min-m2').value || 0;
         STATE.minM2Auto = false;
@@ -1942,10 +1986,11 @@
       const labels = {
         solar_urbano: 'Solar Urbano',
         solar_urbanizable: 'Solar Urbanizable',
-        casa_planta_baja: 'Casa Planta Baja / A Reformar'
+        casa_planta_baja: 'Casa Planta Baja / A Reformar',
+        piso_o_vivienda: 'Piso / Apartamento / Bungalow'
       };
       const price = +$('m-price').value || 0;
-      const plot = +$('m-plot').value || 200;
+      const plot = +$('m-plot').value || (type === 'piso_o_vivienda' ? 90 : 200);
       const eurM2 = price && plot ? Math.round(price / plot) : null;
       const newItem = {
         id: 'man-' + Date.now(),
@@ -1960,7 +2005,7 @@
         surface_plot_m2: plot,
         effective_plot_m2: plot,
         eur_per_m2: eurM2,
-        is_highlighted: plot >= 180,
+        is_highlighted: (type === 'piso_o_vivienda' && zoneId === 'orihuela' && plot >= 45) || plot >= 180,
         chollo_score: eurM2 && eurM2 < 200 ? 82 : 70,
         chollo_reasons: ['Anotado manualmente en tu radar personal'],
         description: $('m-desc').value.trim(),

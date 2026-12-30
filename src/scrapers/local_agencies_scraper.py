@@ -33,12 +33,18 @@ class LocalAgenciesAndBanksScraper:
         "/casa/", "/casa-de-campo/", "/casa-con-finca/",
         "/chalet/", "/chalet-independiente/", "/villa/",
         "/finca/", "/adosado/", "/bungalow/",
+        "/piso/", "/apartamento/", "/atico/", "/duplex/",
     )
     DAYAS_FALLBACK_URLS = [
         "https://www.dayas.org/venta-comprar/casa/alicante/orihuela/urb-montepinar/venta-comprar-casa-alicante-orihuela-urb-montepinar.html",
         "https://www.dayas.org/venta-comprar/chalet-independiente/alicante/orihuela/urb-montepinar/venta-comprar-chalet-independiente-alicante-orihuela-urb-montepinar.html",
         "https://www.dayas.org/venta-comprar/casa/alicante/orihuela/orihuela/venta-comprar-casa-alicante-orihuela-orihuela.html",
         "https://www.dayas.org/venta-comprar/casa/alicante/orihuela/centro/venta-comprar-casa-alicante-orihuela-centro.html",
+        "https://www.dayas.org/venta-comprar/piso/alicante/orihuela/centro/venta-comprar-piso-alicante-orihuela-centro.html",
+        "https://www.dayas.org/venta-comprar/piso/alicante/orihuela/orihuela/venta-comprar-piso-alicante-orihuela-orihuela.html",
+        "https://www.dayas.org/venta-comprar/atico/alicante/orihuela/centro/venta-comprar-atico-alicante-orihuela-centro.html",
+        "https://www.dayas.org/venta-comprar/piso/alicante/orihuela/espenetas/venta-comprar-piso-alicante-orihuela-espenetas.html",
+        "https://www.dayas.org/venta-comprar/piso/alicante/orihuela/los-andenes/venta-comprar-piso-alicante-orihuela-los-andenes.html",
         "https://www.dayas.org/venta-comprar/solar/alicante/orihuela/centro/venta-comprar-solar-alicante-orihuela-centro.html",
         "https://www.dayas.org/venta-comprar/terreno/alicante/orihuela/centro/venta-comprar-terreno-alicante-orihuela-centro.html",
         "https://www.dayas.org/venta-comprar/chalet/alicante/orihuela/raiguero-de-bonanza/venta-comprar-chalet-alicante-orihuela-raiguero-de-bonanza.html",
@@ -49,6 +55,7 @@ class LocalAgenciesAndBanksScraper:
     BANK_URLS = [
         ("Solvia (Banco)", "https://www.solvia.es/es/comprar/suelos/alicante/orihuela", "solar_urbano"),
         ("Solvia (Banco)", "https://www.solvia.es/es/comprar/viviendas/alicante/orihuela?tipo=casas-chalets", "casa_planta_baja"),
+        ("Solvia (Banco)", "https://www.solvia.es/es/comprar/viviendas/alicante/orihuela?tipo=pisos", "piso"),
         ("Aliseda (Banco)", "https://www.alisedainmobiliaria.com/comprar-suelos/alicante/orihuela", "solar_urbano"),
         ("Haya Real Estate", "https://www.haya.es/comprar/suelos/alicante/orihuela/", "solar_urbano"),
     ]
@@ -138,6 +145,8 @@ class LocalAgenciesAndBanksScraper:
             zl = zurl.lower()
             if any(t in zl for t in ("/solar/", "/terreno/", "/parcela/", "/suelo/")):
                 default_type = "solar_urbano"
+            elif any(t in zl for t in ("/piso/", "/apartamento/", "/atico/", "/duplex/")):
+                default_type = "piso"
             elif any(t in zl for t in ("/casa/", "/casa-de-campo/", "/casa-con-finca/", "/chalet", "/villa/", "/adosado/", "/bungalow/")):
                 default_type = "casa_planta_baja"
             parsed = self._parse_dayas(raw_html, agency_name, zurl, default_type)
@@ -357,17 +366,19 @@ class LocalAgenciesAndBanksScraper:
             if not price_eur or not (plot_m2 or built_m2):
                 continue
 
-            # Inferir tipo de inmueble si no vino fijado por la URL de categoría
+            # Inferir tipo de inmueble si no vino fijado por la URL de categoría (incluye pisos en Orihuela Centro)
             rtype = default_type
             tl = f"{title} {base_url}".lower()
             is_montepinar = "montepinar" in tl
             if not is_montepinar and any(
-                w in tl for w in ("piso", "ático", "atico", "apartamento", "oficina", "local-comercial", "garaje", "trastero", "nave", "edificio", "hotel")
+                w in tl for w in ("oficina", "local-comercial", "garaje", "trastero", "nave", "edificio", "hotel", "alquiler")
             ):
                 continue
             if not rtype:
                 if any(w in tl for w in ("solar", "terreno", "parcela", "suelo")):
                     rtype = "solar_urbano"
+                elif any(w in tl for w in ("piso", "ático", "atico", "apartamento", "dúplex", "duplex")):
+                    rtype = "piso"
                 elif any(w in tl for w in ("casa", "chalet", "villa", "adosado", "bungalow", "finca")):
                     rtype = "casa_planta_baja"
                 elif is_montepinar:
@@ -448,7 +459,7 @@ class LocalAgenciesAndBanksScraper:
                 continue
 
             if not is_montepinar and any(
-                w in tl for w in ("piso", "ático", "atico", "apartamento", "oficina", "local", "garaje", "trastero", "nave", "edificio", "alquiler")
+                w in tl for w in ("oficina", "local", "garaje", "trastero", "nave", "edificio", "alquiler")
             ):
                 continue
 
@@ -456,6 +467,8 @@ class LocalAgenciesAndBanksScraper:
             if not rtype:
                 if any(w in tl for w in ("solar", "terreno", "parcela", "suelo")):
                     rtype = "solar_urbano"
+                elif any(w in tl for w in ("piso", "ático", "atico", "apartamento", "dúplex", "duplex")):
+                    rtype = "piso"
                 elif any(w in tl for w in ("casa", "chalet", "villa", "adosado", "finca")):
                     rtype = "casa_planta_baja"
                 elif is_montepinar:
@@ -540,13 +553,15 @@ class LocalAgenciesAndBanksScraper:
             tl = f"{title} {slug_tipo} {slug_pueblo} {slug_zona}".lower()
             is_montepinar = "montepinar" in tl
             if not is_montepinar and any(
-                w in tl for w in ("piso", "atico", "ático", "apartamento", "oficina", "local", "garaje", "trastero", "nave", "edificio", "duplex", "dúplex")
+                w in tl for w in ("oficina", "local", "garaje", "trastero", "nave", "edificio", "alquiler")
             ):
                 continue
             rtype = default_type
             if not rtype:
                 if any(w in tl for w in ("solar", "terreno", "parcela", "suelo")):
                     rtype = "solar_urbano"
+                elif any(w in tl for w in ("piso", "atico", "ático", "apartamento", "duplex", "dúplex")):
+                    rtype = "piso"
                 elif any(w in tl for w in ("casa", "chalet", "villa", "adosado", "bungalow", "finca")):
                     rtype = "casa_planta_baja"
                 elif is_montepinar:
@@ -664,6 +679,11 @@ class LocalAgenciesAndBanksScraper:
             if not price_eur or not (plot_m2 or built_m2):
                 continue
 
+            inferred_10s = (
+                "solar_urbano"
+                if ("solar" in slug_title.lower() or "parcela" in slug_title.lower())
+                else ("piso" if any(w in slug_title.lower() for w in ("piso", "atico", "apartamento", "duplex")) else "casa_planta_baja")
+            )
             items.append(
                 {
                     "external_id": f"10soles-{ref_m.group(1).lower()}" if ref_m else None,
@@ -677,7 +697,7 @@ class LocalAgenciesAndBanksScraper:
                     "lat": float(lat_m.group(1)) if lat_m else None,
                     "lon": float(lng_m.group(1)) if lng_m else None,
                     "description": desc[:550] or title,
-                    "raw_type": default_type or ("solar_urbano" if "solar" in slug_title.lower() or "parcela" in slug_title.lower() else "casa_planta_baja"),
+                    "raw_type": default_type or inferred_10s,
                 }
             )
         return items
@@ -713,11 +733,13 @@ class LocalAgenciesAndBanksScraper:
 
             rtype = default_type
             tl = title.lower()
-            if any(w in tl for w in ["piso", "ático", "atico", "apartamento", "oficina", "local", "garaje", "trastero", "nave", "edificio", "dúplex", "duplex"]):
+            if any(w in tl for w in ["oficina", "local", "garaje", "trastero", "nave", "edificio", "alquiler"]):
                 continue
             if not rtype:
                 if any(w in tl for w in ["solar", "terreno", "parcela", "suelo"]):
                     rtype = "solar_urbano"
+                elif any(w in tl for w in ["piso", "ático", "atico", "apartamento", "dúplex", "duplex"]):
+                    rtype = "piso"
                 elif any(w in tl for w in ["casa", "planta baja", "chalet", "adosad"]):
                     rtype = "casa_planta_baja"
                 else:
@@ -772,11 +794,13 @@ class LocalAgenciesAndBanksScraper:
 
             rtype = default_type
             tl = f"{title} {full_url}".lower()
-            if any(w in tl for w in ["piso", "ático", "atico", "apartamento", "oficina", "local", "garaje", "trastero", "nave", "edificio", "dúplex", "duplex", "bungalow-planta-alta"]):
+            if any(w in tl for w in ["oficina", "local", "garaje", "trastero", "nave", "edificio", "alquiler"]):
                 continue
             if not rtype:
                 if any(w in tl for w in ["solar", "terreno", "parcela"]):
                     rtype = "solar_urbano"
+                elif any(w in tl for w in ["piso", "ático", "atico", "apartamento", "dúplex", "duplex", "bungalow-planta-alta"]):
+                    rtype = "piso"
                 elif any(w in tl for w in ["casa", "planta-baja", "bungalow-planta-baja", "chalet", "adosado"]):
                     rtype = "casa_planta_baja"
                 else:

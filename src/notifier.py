@@ -42,9 +42,24 @@ class EmailNotifier:
             stats, all_listings, run_diff, auctions or [], alertas or []
         )
         today_str = datetime.date.today().strftime("%d/%m/%Y")
-        highlighted = [x for x in all_listings if x.get("is_highlighted")]
+        highlighted = [x for x in all_listings if x.get("is_highlighted") and not x.get("retirado")]
         chollos = sorted(
-            [x for x in highlighted if (x.get("chollo_score") or 0) >= 72],
+            [
+                x for x in highlighted
+                if (x.get("chollo_score") or 0) >= 72
+                and (x.get("asset_type") != "piso_o_vivienda" or x.get("sin_filtro"))
+            ],
+            key=lambda x: x.get("chollo_score", 0),
+            reverse=True,
+        )[:6]
+        pisos_centro_chollos = sorted(
+            [
+                x for x in highlighted
+                if x.get("zone_id") == "orihuela"
+                and x.get("asset_type") == "piso_o_vivienda"
+                and not x.get("is_orihuela_costa")
+                and (x.get("chollo_score") or 0) >= 70
+            ],
             key=lambda x: x.get("chollo_score", 0),
             reverse=True,
         )[:6]
@@ -110,6 +125,8 @@ class EmailNotifier:
                     if it.get("catastro_url")
                     else ""
                 )
+                is_piso = it.get("asset_type") == "piso_o_vivienda"
+                m2_label = f"{it.get('rooms')} hab." if (is_piso and it.get("rooms")) else ("vivienda" if is_piso else "parcela")
                 html_rows.append(
                     f"""
                     <div style="border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-bottom:10px;background:#ffffff;">
@@ -127,7 +144,7 @@ class EmailNotifier:
                       <div style="margin-top:8px;font-size:14px;color:#334155;">
                         <strong style="font-size:17px;color:#0f172a;">{fmt_eur(it.get("price_eur"))}</strong>
                         {drop_badge}
-                        &nbsp;|&nbsp; <strong>{it.get("effective_plot_m2", 0):.0f} m²</strong> parcela
+                        &nbsp;|&nbsp; <strong>{it.get("effective_plot_m2", 0):.0f} m²</strong> {m2_label}
                         &nbsp;|&nbsp; <strong>{eur_m2_str}</strong>
                         &nbsp;|&nbsp; <span style="color:#64748b;">{it.get("portal")}{tiempo_str}</span>{cat_link}
                       </div>
@@ -218,8 +235,11 @@ class EmailNotifier:
 
       {alertas_html}
 
-      <h2 style="font-size:17px;border-bottom:2px solid #0f766e;padding-bottom:6px;margin-top:22px;">🔥 Top Chollos y Oportunidades (Parcela ≥ 180 m²)</h2>
+      <h2 style="font-size:17px;border-bottom:2px solid #0f766e;padding-bottom:6px;margin-top:22px;">🔥 Top Chollos Solares y Casas (Parcela ≥ 180 m²)</h2>
       {render_rows(chollos, show_drop=True)}
+
+      <h2 style="font-size:17px;border-bottom:2px solid #4f46e5;padding-bottom:6px;margin-top:24px;">🏢 Top Chollos Pisos en Orihuela Centro</h2>
+      {render_rows(pisos_centro_chollos, show_drop=True)}
 
       {auctions_html}
 
@@ -287,8 +307,8 @@ class EmailNotifier:
                 lines.append(f"- Alerta ({al.get('gravedad')}): {al.get('titulo')} — {al.get('listing_title')}: {al.get('detalle')}")
 
             prompt = (
-                "Eres el asesor inmobiliario de Sergio (busca solar urbano >= 180 m² o casa de planta baja a reformar "
-                "en Orihuela, Montepinar, Raiguero, Benferri o Granja de Rocamora). "
+                "Eres el asesor inmobiliario de Sergio (busca solar urbano >= 180 m², casa de planta baja a reformar "
+                "en Orihuela, Montepinar, Raiguero, Benferri o Granja de Rocamora, y también pisos en Orihuela Centro). "
                 "Con estos datos reales de hoy, escribe en español un resumen de 60 a 110 palabras: "
                 "qué merece llamada hoy, qué bajada o subasta vigilar y un consejo práctico. "
                 "Sin saludos ni inventar datos.\n\n" + "\n".join(lines)

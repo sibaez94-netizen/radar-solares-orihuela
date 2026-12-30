@@ -247,6 +247,10 @@ class PortalsScraper:
         ("Yaencontre", "https://www.yaencontre.com/venta/terrenos/benferri", "solar_urbano"),
         ("Yaencontre", "https://www.yaencontre.com/venta/terrenos/granja-de-rocamora", "solar_urbano"),
         ("Yaencontre", "https://www.yaencontre.com/venta/casas/orihuela/e-reformar", "casa_planta_baja"),
+        # Pisos en Orihuela Centro (Núcleo Urbano / Orihuela Ciudad) prioritarios: se leen antes
+        # de los listados masivos de todo Orihuela para garantizar cobertura diaria del casco urbano.
+        ("Pisos.com", "https://www.pisos.com/venta/pisos-orihuela_nucleo_urbano/", "piso", 25),
+        ("Habitaclia", "https://www.habitaclia.com/comprar/pisos/alicante-provincia/orihuela/orihuela-ciudad/s", "piso", 25),
         # Todo Orihuela (Costa incluida): pisos, casas, chalets y terrenos. El cuarto valor es
         # el máximo de páginas: estos listados tienen miles de anuncios (~30 por página).
         ("Pisos.com", "https://www.pisos.com/venta/pisos-orihuela/", "vivienda", 220),
@@ -270,12 +274,17 @@ class PortalsScraper:
         ("Idealista", 'site:idealista.com/inmueble "Benferri" solar OR terreno OR reformar'),
         ("Idealista", 'site:idealista.com/inmueble "Granja de Rocamora" solar OR terreno OR casa'),
         ("Idealista", 'site:idealista.com/inmueble "planta baja" "reformar" "Orihuela"'),
+        # Pisos en Orihuela Centro (Idealista / Fotocasa / Milanuncios)
+        ("Idealista", 'site:idealista.com/inmueble "piso" "Orihuela" centro OR glorieta OR espenetas OR andenes'),
+        ("Idealista", 'site:idealista.com/inmueble "atico" OR "apartamento" "Orihuela" centro OR ciudad'),
         # Fotocasa
         ("Fotocasa", 'site:fotocasa.es "terreno" "Orihuela"'),
+        ("Fotocasa", 'site:fotocasa.es "piso" "Orihuela" centro OR ciudad'),
         ("Fotocasa", 'site:fotocasa.es "Benferri" terreno OR solar OR reformar'),
         ("Fotocasa", 'site:fotocasa.es "Granja de Rocamora" terreno OR solar OR casa'),
         # Milanuncios
         ("Milanuncios", 'site:milanuncios.com "solar" "Orihuela"'),
+        ("Milanuncios", 'site:milanuncios.com "piso" "Orihuela" centro'),
         ("Milanuncios", 'site:milanuncios.com "Raiguero" OR "Montepinar" OR "Benferri" solar'),
         # Montepinar: aquí interesa TODO lo que haya en venta, no solo solares, así que
         # se barre por tipos de inmueble en cada portal además de las URLs directas.
@@ -515,6 +524,7 @@ class PortalsScraper:
             "/agencia/",
             "/venta/terrenos-",
             "/venta/casas-",
+            "/venta/pisos-",
             "/venta-terrenos/",
             "/venta-viviendas/",
             "/todas-las-zonas/",
@@ -676,6 +686,10 @@ class PortalsScraper:
             m2_m = re.search(r"(\d{1,3}(?:\.\d{3})*|\d{2,6})\s*m[²2]", full_txt, re.IGNORECASE)
             surface_m2 = float(m2_m.group(1).replace(".", "")) if m2_m else None
 
+            q_low = query.lower()
+            inferred_raw_type = ""
+            if any(w in q_low for w in ("piso", "atico", "apartamento")) and not any(w in q_low for w in ("solar", "terreno", "parcela")):
+                inferred_raw_type = "piso"
             found.append(
                 {
                     "portal": portal_name,
@@ -684,7 +698,7 @@ class PortalsScraper:
                     "price_eur": price_eur,
                     "surface_plot_m2": surface_m2,
                     "description": snippet[:500],
-                    "raw_type": "solar",
+                    "raw_type": inferred_raw_type,
                 }
             )
         return found

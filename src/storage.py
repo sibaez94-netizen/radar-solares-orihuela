@@ -617,6 +617,13 @@ class StorageManager:
                     conn.execute(
                         """
                         UPDATE listings SET
+                            zone_id = ?,
+                            zone_name = ?,
+                            tier = ?,
+                            asset_type = ?,
+                            asset_label = ?,
+                            is_target_type = ?,
+                            is_orihuela_costa = ?,
                             price_eur = COALESCE(?, price_eur),
                             min_price_eur = COALESCE(?, min_price_eur),
                             max_price_eur = COALESCE(?, max_price_eur),
@@ -648,6 +655,13 @@ class StorageManager:
                         WHERE id = ?
                         """,
                         (
+                            item.get("zone_id") or row["zone_id"],
+                            item.get("zone_name") or row["zone_name"],
+                            item.get("tier", row["tier"]),
+                            item.get("asset_type") or row["asset_type"],
+                            item.get("asset_label") or row["asset_label"],
+                            1 if item.get("is_target_type") else 0,
+                            1 if item.get("is_orihuela_costa") else 0,
                             cur_price,
                             min_price,
                             max_price,
@@ -1221,6 +1235,7 @@ class StorageManager:
                     "highlighted_count": 0,
                     "solar_m2_prices": [],
                     "casa_m2_prices": [],
+                    "piso_m2_prices": [],
                     "min_eur_m2": None,
                 },
             )
@@ -1228,22 +1243,27 @@ class StorageManager:
             if x.get("is_highlighted"):
                 z["highlighted_count"] += 1
             em2 = x.get("eur_per_m2")
-            if em2 and 20 <= em2 <= 2500:
-                if x.get("asset_type") == "casa_planta_baja":
+            if em2 and 20 <= em2 <= 4500:
+                if x.get("asset_type") == "casa_planta_baja" and em2 <= 2500:
                     z["casa_m2_prices"].append(em2)
-                elif x.get("asset_type") in ("solar_urbano", "solar_urbanizable"):
+                elif x.get("asset_type") in ("solar_urbano", "solar_urbanizable") and em2 <= 2500:
                     z["solar_m2_prices"].append(em2)
-                if z["min_eur_m2"] is None or em2 < z["min_eur_m2"]:
-                    z["min_eur_m2"] = em2
+                elif x.get("asset_type") == "piso_o_vivienda" and em2 >= 250:
+                    z["piso_m2_prices"].append(em2)
+                if x.get("asset_type") in ("solar_urbano", "solar_urbanizable", "casa_planta_baja") and em2 <= 2500:
+                    if z["min_eur_m2"] is None or em2 < z["min_eur_m2"]:
+                        z["min_eur_m2"] = em2
 
         zone_stats = {}
         for zid, z in by_zone.items():
             s_prices = z.pop("solar_m2_prices")
             c_prices = z.pop("casa_m2_prices")
+            p_prices = z.pop("piso_m2_prices")
             z["avg_solar_eur_m2"] = round(statistics.mean(s_prices), 1) if s_prices else None
             z["median_solar_eur_m2"] = round(statistics.median(s_prices), 1) if s_prices else None
             z["avg_casa_eur_m2"] = round(statistics.mean(c_prices), 1) if c_prices else None
             z["median_casa_eur_m2"] = round(statistics.median(c_prices), 1) if c_prices else None
+            z["median_piso_eur_m2"] = round(statistics.median(p_prices), 1) if p_prices else None
             zone_stats[zid] = z
 
         all_solar_m2 = [
@@ -1256,12 +1276,24 @@ class StorageManager:
             for x in highlighted
             if x.get("eur_per_m2") and x.get("asset_type") == "casa_planta_baja"
         ]
+        pisos_orihuela = [
+            x for x in items
+            if x.get("zone_id") == "orihuela"
+            and x.get("asset_type") == "piso_o_vivienda"
+            and not x.get("is_orihuela_costa")
+        ]
+        all_piso_orihuela_m2 = [
+            x["eur_per_m2"]
+            for x in pisos_orihuela
+            if x.get("eur_per_m2") and 250 <= x["eur_per_m2"] <= 4500
+        ]
 
         return {
             "updated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "total_listings": len(items),
             "retirados_count": len(retirados),
             "sin_filtro_count": sum(1 for x in items if x.get("sin_filtro")),
+            "pisos_orihuela_count": len(pisos_orihuela),
             "republicados_count": len(
                 {x.get("prop_id") for x in items if (x.get("republicaciones") or 0) > 0 and x.get("prop_id")}
             ),
@@ -1271,6 +1303,7 @@ class StorageManager:
             "price_drops_count": len(drops),
             "median_solar_eur_m2": round(statistics.median(all_solar_m2), 1) if all_solar_m2 else 210.0,
             "median_casa_eur_m2": round(statistics.median(all_casa_m2), 1) if all_casa_m2 else 450.0,
+            "median_piso_orihuela_eur_m2": round(statistics.median(all_piso_orihuela_m2), 1) if all_piso_orihuela_m2 else 1450.0,
             "zones": zone_stats,
         }
 
